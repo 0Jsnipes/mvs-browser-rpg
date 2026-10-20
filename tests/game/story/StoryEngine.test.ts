@@ -101,4 +101,65 @@ describe('story progression', () => {
     expect(completed.progress.missionId).toBe('return-to-story')
     expect(completed.progress.missions.encounter.status).toBe('completed')
   })
+
+  it('runs the sunlight avoidance quest alongside the chapter and awards its delayed reward once', () => {
+    let progress = createStoryProgress(openingChapter)
+    const play = (kind: 'interact' | 'enterZone' | 'dialogueChoice' | 'cutsceneCompleted', targetId: string, occurredAt?: number) => {
+      const result = applyStoryEvent(openingChapter, progress, { kind, targetId, occurredAt }, undefined, [openingChapter])
+      progress = result.progress
+      return result
+    }
+    play('enterZone', 'hallway-incident')
+    play('cutsceneCompleted', 'hallway-confrontation')
+    play('interact', 'inherited-book')
+    play('cutsceneCompleted', 'book-awakening')
+    play('cutsceneCompleted', 'system-awakening')
+    play('interact', 'water-bottles')
+    play('dialogueChoice', 'depart-with-griff')
+    play('enterZone', 'sunlight-zone')
+    const started = play('cutsceneCompleted', 'sunlight-effect', 1_000)
+    const timer = openingChapter.missions.flatMap((mission) => mission.objectives)
+      .find((objective) => objective.startsTimedObjective)?.startsTimedObjective
+    expect(timer).toBeDefined()
+    expect(started.progress.timedObjectives[timer!.id]).toEqual({ startedAt: 1_000, completed: false })
+
+    play('interact', 'bus-door')
+    play('cutsceneCompleted', 'bus-transit')
+    play('cutsceneCompleted', 'academy-arrival')
+    const early = applyStoryEvent(openingChapter, progress, {
+      kind: 'timerElapsed', targetId: timer!.id, occurredAt: 1_000 + timer!.durationMs - 1,
+    }, undefined, [openingChapter])
+    expect(early.progress).toBe(progress)
+
+    const completed = applyStoryEvent(openingChapter, progress, {
+      kind: 'timerElapsed', targetId: timer!.id, occurredAt: 1_000 + timer!.durationMs,
+    }, undefined, [openingChapter])
+    expect(completed).toMatchObject({ xpAwarded: 5, advancedObjective: true, chapterComplete: true })
+    expect(completed.progress.timedObjectives[timer!.id].completed).toBe(true)
+    expect(completed.progress.flags).toContain('sunlight-quest-complete')
+    const repeated = applyStoryEvent(openingChapter, completed.progress, {
+      kind: 'timerElapsed', targetId: timer!.id, occurredAt: 1_000 + timer!.durationMs + 1,
+    }, undefined, [openingChapter])
+    expect(repeated.xpAwarded).toBe(0)
+  })
+
+  it('transitions to a registered next chapter while retaining completed chapter and mission ids', () => {
+    const first: StoryChapterDefinition = {
+      id: 'first-chapter', title: 'First', nextChapterId: 'second-chapter', missions: [
+        { id: 'first-mission', title: 'First mission', summary: '', locationId: 'hall', objectives: [{ id: 'done', description: '', event: { kind: 'interact', targetId: 'finish' } }] },
+      ],
+    }
+    const second: StoryChapterDefinition = {
+      id: 'second-chapter', title: 'Second', missions: [
+        { id: 'second-mission', title: 'Second mission', summary: '', locationId: 'yard', objectives: [{ id: 'start', description: '', event: { kind: 'interact', targetId: 'start' } }] },
+      ],
+    }
+    const transition = applyStoryEvent(first, createStoryProgress(first), { kind: 'interact', targetId: 'finish' }, second, [first, second])
+    expect(transition.progress).toMatchObject({
+      chapterId: second.id,
+      missionId: 'second-mission',
+      completedMissionIds: ['first-mission'],
+      completedChapterIds: ['first-chapter'],
+    })
+  })
 })

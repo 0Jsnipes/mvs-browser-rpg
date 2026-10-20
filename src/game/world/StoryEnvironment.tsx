@@ -1,5 +1,5 @@
 import { DoubleSide } from 'three'
-import { openingInteractions } from '../../content/story/openingInteractions'
+import { storyInteractions } from '../../content/story/interactions'
 
 function Floor({ color = '#c6c4b8' }: { color?: string }) {
   return <mesh receiveShadow position={[0, -0.22, 0]}><boxGeometry args={[20, 0.44, 16]} /><meshStandardMaterial color={color} roughness={0.92} side={DoubleSide} /></mesh>
@@ -7,6 +7,19 @@ function Floor({ color = '#c6c4b8' }: { color?: string }) {
 
 function Wall({ position, size, color = '#d3d0c3' }: { position: [number, number, number]; size: [number, number, number]; color?: string }) {
   return <mesh castShadow receiveShadow position={position}><boxGeometry args={size} /><meshStandardMaterial color={color} roughness={0.86} /></mesh>
+}
+
+function SergeantGriff() {
+  return <group position={[0, 0, -4.5]}>
+    <mesh castShadow position={[-0.14, 0.36, 0]}><cylinderGeometry args={[0.11, 0.12, 0.62, 8]} /><meshStandardMaterial color="#4b5547" roughness={0.9} /></mesh>
+    <mesh castShadow position={[0.14, 0.36, 0]}><cylinderGeometry args={[0.11, 0.12, 0.62, 8]} /><meshStandardMaterial color="#4b5547" roughness={0.9} /></mesh>
+    <mesh castShadow position={[0, 1.03, 0]}><boxGeometry args={[0.5, 0.7, 0.28]} /><meshStandardMaterial color="#505e4d" roughness={0.86} /></mesh>
+    <mesh castShadow position={[-0.34, 1.02, 0]} rotation={[0, 0, -0.12]}><cylinderGeometry args={[0.09, 0.105, 0.62, 8]} /><meshStandardMaterial color="#505e4d" roughness={0.86} /></mesh>
+    <mesh castShadow position={[0.34, 1.02, 0]} rotation={[0, 0, 0.12]}><cylinderGeometry args={[0.09, 0.105, 0.62, 8]} /><meshStandardMaterial color="#505e4d" roughness={0.86} /></mesh>
+    <mesh castShadow position={[0, 1.57, 0]}><sphereGeometry args={[0.19, 12, 10]} /><meshStandardMaterial color="#bb947b" roughness={0.95} /></mesh>
+    <mesh castShadow position={[0, 1.7, -0.015]}><sphereGeometry args={[0.195, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42]} /><meshStandardMaterial color="#3f3a34" roughness={0.94} /></mesh>
+    <mesh castShadow position={[0, 1.22, 0.148]}><boxGeometry args={[0.07, 0.1, 0.025]} /><meshStandardMaterial color="#c6b68b" metalness={0.25} roughness={0.55} /></mesh>
+  </group>
 }
 
 function ApartmentRoom() {
@@ -28,6 +41,7 @@ function ApartmentRoom() {
     <mesh castShadow position={[0, 1.1, -7.48]}><boxGeometry args={[1.8, 2.2, 0.12]} /><meshStandardMaterial color="#493f39" roughness={0.82} /></mesh>
     <mesh castShadow position={[0.15, 0.9, -7.38]}><boxGeometry args={[0.07, 0.07, 0.04]} /><meshStandardMaterial color="#d2b77d" metalness={0.35} /></mesh>
     <mesh position={[5.5, 1.2, -7.56]}><boxGeometry args={[5.5, 2.1, 0.08]} /><meshStandardMaterial color="#8d9c9a" roughness={0.38} /></mesh>
+    <SergeantGriff />
   </group>
 }
 
@@ -93,7 +107,7 @@ function AcademyArrival() {
 }
 
 export function StoryEnvironment({ locationId, activeTargetId }: { locationId: string; activeTargetId: string | null }) {
-  const activeTarget = openingInteractions.find((interaction) => interaction.locationId === locationId && interaction.id === activeTargetId)
+  const activeTarget = storyInteractions.find((interaction) => interaction.locationId === locationId && interaction.id === activeTargetId)
   return <>
     {locationId === 'school-corridor' && <SchoolCorridor />}
     {locationId === 'apartment' && <ApartmentRoom />}

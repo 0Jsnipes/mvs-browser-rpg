@@ -1,8 +1,4 @@
-export interface StoryCutsceneDefinition {
-  id: string
-  title: string
-  beats: string[]
-}
+import type { StoryCutsceneDefinition } from '../../game/story/types'
 
 export const openingCutscenes: StoryCutsceneDefinition[] = [
   {

@@ -57,7 +57,21 @@ export const openingChapter: StoryChapterDefinition = {
       locationId: 'apartment-exterior',
       objectives: [
         { id: 'step-into-sunlight', description: 'Step outside into the sunlight', event: { kind: 'enterZone', targetId: 'sunlight-zone' } },
-        { id: 'sunlight-effect', description: 'Read the sunlight notification', event: { kind: 'cutsceneCompleted', targetId: 'sunlight-effect' }, checkpointId: 'sunlight-discovered', flags: ['sunlight-discovered'] },
+        {
+          id: 'sunlight-effect',
+          description: 'Read the sunlight notification',
+          event: { kind: 'cutsceneCompleted', targetId: 'sunlight-effect' },
+          checkpointId: 'sunlight-discovered',
+          flags: ['sunlight-discovered'],
+          startsTimedObjective: {
+            id: 'sunlight-avoidance',
+            description: 'Avoid direct sunlight for 8 hours',
+            durationMs: 8 * 60 * 60 * 1000,
+            xpReward: 5,
+            checkpointId: 'sunlight-quest-complete',
+            flags: ['sunlight-quest-complete'],
+          },
+        },
         { id: 'reach-bus', description: 'Board the waiting bus', event: { kind: 'interact', targetId: 'bus-door' } },
       ],
       nextMissionId: 'bus-transit',

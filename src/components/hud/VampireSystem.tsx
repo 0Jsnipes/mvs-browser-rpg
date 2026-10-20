@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
-import { openingChapter } from '../../content/story/openingChapter'
+import { getStoryChapter, storyChapters } from '../../content/story/chapters'
 import { futureAbilityUnlocks } from '../../content/abilities/unlocks'
 import { canUnlockAbility } from '../../content/abilities/unlocks'
 import type { DialogueChoiceDefinition, DialogueDefinition } from '../../game/dialogue/types'
 import { experienceIntoLevel, XP_PER_LEVEL } from '../../game/progression/progression'
-import { getActiveStoryMission } from '../../game/story/StoryEngine'
+import { getActiveStoryMission, getStoryTimedObjectives } from '../../game/story/StoryEngine'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import './VampireSystem.css'
@@ -26,7 +26,8 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
   const stamina = useGameStore((state) => state.playerStamina)
   const maxStamina = useGameStore((state) => state.playerMaxStamina)
   const xpPercent = (experienceIntoLevel(xp) / XP_PER_LEVEL) * 100
-  const currentMission = getActiveStoryMission(openingChapter, story)
+  const currentChapter = getStoryChapter(story.chapterId)
+  const currentMission = currentChapter ? getActiveStoryMission(currentChapter, story) : null
 
   return (
     <div className="system-backdrop" data-ui data-ui-modal>
@@ -56,7 +57,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
       <div className="system-content">
         {section === 'Status' && (
           <div className="status-view">
-            <div className="identity-block"><span className="identity-mark">Q</span><div><small>CHARACTER // INITIATE</small><h3>Quinn</h3><p>{currentMission?.title ?? openingChapter.title}</p></div><b className="system-level">LV <i>{String(level).padStart(2, '0')}</i></b></div>
+            <div className="identity-block"><span className="identity-mark">Q</span><div><small>CHARACTER // INITIATE</small><h3>Quinn</h3><p>{currentMission?.title ?? currentChapter?.title ?? 'Story Mode'}</p></div><b className="system-level">LV <i>{String(level).padStart(2, '0')}</i></b></div>
             <div className="system-bars">
               <SystemMeter label="HEALTH" value={health} max={maxHealth} />
               <SystemMeter label="STAMINA" value={stamina} max={maxStamina} />
@@ -86,16 +87,26 @@ function SystemMeter({ label, value, max }: { label: string; value: number; max:
 function QuestList() {
   const quests = useProgressStore((state) => state.developerArena.quests)
   const story = useProgressStore((state) => state.story)
-  const activeMission = getActiveStoryMission(openingChapter, story)
+  const chapter = getStoryChapter(story.chapterId)
+  const activeMission = chapter ? getActiveStoryMission(chapter, story) : null
   return <div className="quest-list">
-    <div className="system-subhead"><span>STORY // {openingChapter.title.toUpperCase()}</span><small>CHAPTER PROGRESS</small></div>
-    {openingChapter.missions.map((mission) => {
+    <div className="system-subhead"><span>STORY // {chapter?.title.toUpperCase() ?? 'CHAPTER'}</span><small>CHAPTER PROGRESS</small></div>
+    {(chapter?.missions ?? []).map((mission) => {
       const progress = story.missions[mission.id]
       const objective = mission.objectives[Math.min(progress.objectiveIndex, mission.objectives.length - 1)]
       return <article className={'quest-entry quest-' + progress.status} key={mission.id}>
         <div className="quest-entry-heading"><h3>{mission.title}</h3><span>{progress.status === 'active' ? 'ACTIVE' : progress.status.toUpperCase()}</span></div>
         <p>{mission.summary}</p>
         <div className="quest-objective"><b>{progress.status === 'completed' ? '✓' : String(Math.min(progress.objectiveIndex + 1, mission.objectives.length)).padStart(2, '0')}</b>{progress.status === 'completed' ? 'Mission complete' : progress.status === 'locked' ? 'Complete the previous mission' : objective?.description}</div>
+      </article>
+    })}
+    {storyChapters.flatMap(getStoryTimedObjectives).filter((definition) => story.timedObjectives[definition.id]).map((definition) => {
+      const progress = story.timedObjectives[definition.id]
+      return <article className={'quest-entry quest-' + (progress.completed ? 'completed' : 'active')} key={definition.id}>
+        <div className="quest-entry-heading"><h3>Direct Sunlight</h3><span>{progress.completed ? 'COMPLETED' : 'ACTIVE'}</span></div>
+        <p>{definition.description}</p>
+        <div className="quest-objective"><b>{progress.completed ? '✓' : '08'}</b>{progress.completed ? 'Avoidance period complete' : 'Time outside direct sunlight is being tracked'}</div>
+        <small>REWARD // {definition.xpReward} XP</small>
       </article>
     })}
     <div className="system-subhead"><span>DEVELOPER ARENA</span><small>SEPARATE PROTOTYPE QUESTS</small></div>
@@ -109,7 +120,7 @@ function QuestList() {
         <small>REWARD // {definition.rewardXp} XP {definition.prototypeOnly ? '· PROTOTYPE' : ''}</small>
       </article>
     })}
-    <p className="quest-chronology-note">{activeMission ? `Current story location: ${activeMission.locationId.replaceAll('-', ' ')}.` : 'The opening chapter is complete.'} Arena quest rewards remain independent of story objectives.</p>
+    <p className="quest-chronology-note">{activeMission ? `Current story location: ${activeMission.locationId.replaceAll('-', ' ')}.` : 'The current chapter is complete.'} Arena quest rewards remain independent of story objectives.</p>
   </div>
 }
 
@@ -119,7 +130,7 @@ function SkillsList() {
   const story = useProgressStore((state) => state.story)
   const quests = useProgressStore((state) => state.developerArena.quests)
   const completedQuestIds = Object.entries(quests).filter(([, progress]) => progress.status === 'completed').map(([id]) => id)
-  const completedMissionIds = Object.entries(story.missions).filter(([, progress]) => progress.status === 'completed').map(([id]) => id)
+  const completedMissionIds = [...new Set([...story.completedMissionIds, ...Object.entries(story.missions).filter(([, progress]) => progress.status === 'completed').map(([id]) => id)])]
   return <div className="skill-list">
     <div className="system-subhead"><span>SUPERNATURAL DISCIPLINES</span><small>STORY-GATED</small></div>
     {futureAbilityUnlocks.map((ability) => {

@@ -48,9 +48,12 @@ export function unlockAvailableAbilities(
   const completedQuestIds = Object.entries(profile.developerArena.quests)
     .filter(([, progress]) => progress.status === 'completed')
     .map(([id]) => id)
-  const completedMissionIds = Object.entries(profile.story.missions)
-    .filter(([, progress]) => progress.status === 'completed')
-    .map(([id]) => id)
+  const completedMissionIds = [...new Set([
+    ...profile.story.completedMissionIds,
+    ...Object.entries(profile.story.missions)
+      .filter(([, progress]) => progress.status === 'completed')
+      .map(([id]) => id),
+  ])]
   const unlocked = definitions
     .filter((ability) => canUnlockAbility(ability, profile.level, profile.story.chapterId, completedQuestIds, completedMissionIds))
     .map((ability) => ability.id)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { StoryCutsceneDefinition } from '../../content/story/openingCutscenes'
+import type { StoryCutsceneDefinition } from '../../game/story/types'
 import './StoryCutscenePanel.css'
 
 export function StoryCutscenePanel({ cutscene, onComplete }: { cutscene: StoryCutsceneDefinition; onComplete: () => void }) {
@@ -15,7 +15,7 @@ export function StoryCutscenePanel({ cutscene, onComplete }: { cutscene: StoryCu
       <h2 id="story-cutscene-title">{cutscene.title}</h2>
       <p>{cutscene.beats[beatIndex]}</p>
       <div className="cutscene-progress"><i style={{ width: `${((beatIndex + 1) / cutscene.beats.length) * 100}%` }} /></div>
-      <footer><button type="button" onClick={onComplete}>SKIP</button><button className="cutscene-next" type="button" onClick={advance}>{isLastBeat ? 'CONTINUE' : 'NEXT'} <span>↗</span></button></footer>
+      <footer><button type="button" onClick={onComplete}>SKIP</button><button className="cutscene-next" type="button" autoFocus onClick={advance}>{isLastBeat ? 'CONTINUE' : 'NEXT'} <span>↗</span></button></footer>
     </section>
   </div>
 }

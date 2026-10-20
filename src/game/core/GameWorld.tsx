@@ -16,7 +16,7 @@ import { cameraRelativeDirection } from './controls'
 import type { GameInputState } from './input'
 import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
 import { StoryWorld } from './StoryWorld'
-import { openingChapter } from '../../content/story/openingChapter'
+import { getStoryChapter } from '../../content/story/chapters'
 import { getActiveStoryMission } from '../story/StoryEngine'
 
 interface GameWorldProps {
@@ -28,7 +28,8 @@ type EnemyPhase = 'idle' | 'windup' | 'active' | 'recovery'
 export function GameWorld({ inputRef }: GameWorldProps) {
   const developerArena = useGameStore((state) => state.developerArena)
   const story = useProgressStore((state) => state.story)
-  const activeStoryMission = getActiveStoryMission(openingChapter, story)
+  const chapter = getStoryChapter(story.chapterId)
+  const activeStoryMission = chapter ? getActiveStoryMission(chapter, story) : null
   const storyCombat = !developerArena && activeStoryMission?.activity === 'combat'
   return developerArena || storyCombat
     ? <DeveloperArenaWorld inputRef={inputRef} storyEncounter={storyCombat} />
@@ -206,7 +207,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
       if (!enemyDisabled.current) {
         if (storyEncounter) {
           const state = useProgressStore.getState()
-          const mission = getActiveStoryMission(openingChapter, state.story)
+          const chapter = getStoryChapter(state.story.chapterId)
+          const mission = chapter ? getActiveStoryMission(chapter, state.story) : null
           const objective = mission && state.story.missions[mission.id]
             ? mission.objectives[state.story.missions[mission.id].objectiveIndex]
             : undefined

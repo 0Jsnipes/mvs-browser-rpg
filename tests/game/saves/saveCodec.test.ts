@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { academyTrainingQuests } from '../../../src/content/quests/academyTraining'
+import { storyChapters } from '../../../src/content/story/chapters'
 import { createInitialProfile, grantExperience } from '../../../src/game/progression/progression'
 import { applyQuestEvent } from '../../../src/game/quests/QuestEngine'
+import { createStoryProgress } from '../../../src/game/story/StoryEngine'
+import type { StoryChapterDefinition } from '../../../src/game/story/types'
 import { clearSave, decodeSave, encodeSave, loadSave, SAVE_KEY, SAVE_VERSION, writeSave } from '../../../src/game/saves/saveCodec'
 
 describe('versioned progress saves', () => {
@@ -11,6 +14,7 @@ describe('versioned progress saves', () => {
     profile.developerArena.chapterId = 'chapter-test-fixture'
     profile.story.missions['school-corridor'].objectiveIndex = 1
     profile.story.checkpointId = 'school-corridor-complete'
+    profile.story.timedObjectives['sunlight-avoidance'] = { startedAt: 1_700_000_000_000, completed: false }
     profile.unlockedSkillIds = ['future-test-fixture']
     profile.developerArena.quests['academy-combat-training'].status = 'active'
     const loaded = decodeSave(encodeSave(profile), academyTrainingQuests)
@@ -67,6 +71,22 @@ describe('versioned progress saves', () => {
     }
     expect(loadSave(storage, academyTrainingQuests).status).toBe('migrated')
     expect(JSON.parse(values.get(SAVE_KEY) ?? '{}').version).toBe(SAVE_VERSION)
+  })
+
+  it('loads a registered future chapter and carries earlier completion history', () => {
+    const secondChapter: StoryChapterDefinition = {
+      id: 'second-chapter', title: 'Second chapter', missions: [
+        { id: 'second-mission', title: 'Second mission', summary: '', locationId: 'new-location', objectives: [{ id: 'begin', description: 'Begin', event: { kind: 'interact', targetId: 'start' } }] },
+      ],
+    }
+    const chapters = [...storyChapters, secondChapter]
+    const profile = createInitialProfile(academyTrainingQuests)
+    profile.story = createStoryProgress(secondChapter)
+    profile.story.completedMissionIds = ['academy-arrival']
+    profile.story.completedChapterIds = ['opening-chapter']
+    const restored = decodeSave(encodeSave(profile), academyTrainingQuests, chapters)
+    expect(restored.status).toBe('loaded')
+    expect(restored.profile.story).toEqual(profile.story)
   })
 
   it('preserves a newer-version save unless the player explicitly resets progress', () => {

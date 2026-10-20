@@ -2,15 +2,29 @@ import { CuboidCollider, Physics, RigidBody, type RapierRigidBody } from '@react
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useMemo, useRef, type RefObject } from 'react'
 import { Color, Vector3, type Group, type Mesh } from 'three'
-import { openingChapter } from '../../content/story/openingChapter'
-import { openingInteractions } from '../../content/story/openingInteractions'
+import { getStoryChapter, storyChapters } from '../../content/story/chapters'
+import { storyInteractions } from '../../content/story/interactions'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
-import { getActiveStoryMission, getActiveStoryObjective } from '../story/StoryEngine'
+import { getActiveStoryMission, getActiveStoryObjective, getStoryTimedObjectives } from '../story/StoryEngine'
 import { cameraRelativeDirection } from './controls'
 import type { GameInputState } from './input'
 import { StoryEnvironment } from '../world/StoryEnvironment'
+import type { StoryObjectiveDefinition } from '../story/types'
+
+function resolveObjectiveInteraction(locationId: string | undefined, objective: StoryObjectiveDefinition | null | undefined) {
+  if (!locationId || !objective) return undefined
+  return storyInteractions.find((item) => {
+    if (item.locationId !== locationId) return false
+    if (objective.event.kind === 'interact') return item.kind === 'interact' && item.id === objective.event.targetId
+    if (objective.event.kind === 'dialogueChoice') return item.kind === 'dialogue'
+    if (objective.event.kind === 'enterZone') return item.kind === 'zone' && item.id === objective.event.targetId
+    return false
+  })
+}
+
+const storyTimedObjectives = storyChapters.flatMap(getStoryTimedObjectives)
 
 interface StoryWorldProps {
   inputRef: RefObject<GameInputState>
@@ -32,23 +46,23 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
   const sunlight = useMemo(() => new Color('#f2dcae'), [])
   const { camera } = useThree()
   const story = useProgressStore((state) => state.story)
-  const activeMission = getActiveStoryMission(openingChapter, story)
-  const activeObjective = getActiveStoryObjective(openingChapter, story)
+  const chapter = getStoryChapter(story.chapterId)
+  const activeMission = chapter ? getActiveStoryMission(chapter, story) : null
+  const activeLocationId = activeMission?.locationId ?? chapter?.missions.at(-1)?.locationId ?? 'academy'
+  const activeObjective = chapter ? getActiveStoryObjective(chapter, story) : null
   const simulationPaused = useGameStore((state) => state.activeOverlay !== null)
-  const activeTarget = activeObjective?.event.kind === 'interact'
-    ? openingInteractions.find((item) => item.locationId === activeMission?.locationId && item.kind === 'interact' && item.id === activeObjective.event.targetId)
-    : activeObjective?.event.kind === 'dialogueChoice'
-      ? openingInteractions.find((item) => item.locationId === activeMission?.locationId && item.kind === 'dialogue')
-      : undefined
+  const activeTarget = resolveObjectiveInteraction(activeMission?.locationId, activeObjective)
 
   useFrame((_, delta) => {
     const player = playerBody.current
     if (!player) return
     const currentStory = useProgressStore.getState().story
-    const mission = getActiveStoryMission(openingChapter, currentStory)
-    const objective = getActiveStoryObjective(openingChapter, currentStory)
-    if (mission?.id !== activeMissionId.current) {
-      activeMissionId.current = mission?.id ?? null
+    const currentChapter = getStoryChapter(currentStory.chapterId)
+    const mission = currentChapter ? getActiveStoryMission(currentChapter, currentStory) : null
+    const objective = currentChapter ? getActiveStoryObjective(currentChapter, currentStory) : null
+    const missionKey = mission && currentChapter ? `${currentChapter.id}:${mission.id}` : null
+    if (missionKey !== activeMissionId.current) {
+      activeMissionId.current = missionKey
       lastZoneId.current = null
       player.setTranslation({ x: 0, y: 0.98, z: 3.4 }, true)
       player.setLinvel({ x: 0, y: 0, z: 0 }, true)
@@ -76,8 +90,17 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
 
     if (performance.now() - lastInteractionUpdate.current >= 120) {
       lastInteractionUpdate.current = performance.now()
+      if (currentChapter) {
+        for (const [id, timer] of Object.entries(currentStory.timedObjectives)) {
+          const definition = storyTimedObjectives.find((item) => item.id === id)
+          if (definition && !timer.completed && Date.now() >= timer.startedAt + definition.durationMs) {
+            useProgressStore.getState().dispatchStoryEvent({ kind: 'timerElapsed', targetId: id })
+            break
+          }
+        }
+      }
       const nearbyZone = mission && objective?.event.kind === 'enterZone'
-        ? openingInteractions.find((item) => item.locationId === mission.locationId && item.kind === 'zone' && item.id === objective.event.targetId)
+        ? storyInteractions.find((item) => item.locationId === mission.locationId && item.kind === 'zone' && item.id === objective.event.targetId)
         : undefined
       if (nearbyZone) {
         const distance = Math.hypot(nearbyZone.position[0] - playerPosition.x, nearbyZone.position[2] - playerPosition.z)
@@ -91,16 +114,10 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
         }
       }
 
-      const target = mission && objective
-        ? openingInteractions.find((item) => item.locationId === mission.locationId && (
-          objective.event.kind === 'interact'
-            ? item.kind === 'interact' && item.id === objective.event.targetId
-            : objective.event.kind === 'dialogueChoice' && item.kind === 'dialogue'
-        ))
-        : undefined
+      const target = resolveObjectiveInteraction(mission?.locationId, objective)
       if (target) {
         const distance = Math.hypot(target.position[0] - playerPosition.x, target.position[2] - playerPosition.z)
-        useGameStore.getState().setNearbyStoryInteraction(distance <= target.radius ? { id: target.id, label: target.label } : null)
+        useGameStore.getState().setNearbyStoryInteraction(target.kind !== 'zone' && distance <= target.radius ? { id: target.id, label: target.label } : null)
       } else {
         useGameStore.getState().setNearbyStoryInteraction(null)
       }
@@ -124,7 +141,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     <ambientLight intensity={1.55} color="#d9dfd8" />
     <hemisphereLight args={['#e4ece6', '#59615b', 1.1]} />
     <directionalLight castShadow position={[-7, 12, 5]} intensity={2.5} color={sunlight} shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
-    {activeMission && <StoryEnvironment locationId={activeMission.locationId} activeTargetId={activeTarget?.id ?? null} />}
+    <StoryEnvironment locationId={activeLocationId} activeTargetId={activeTarget?.id ?? null} />
     <Suspense fallback={null}>
       <Physics gravity={[0, -9.81, 0]} colliders={false} paused={simulationPaused}>
         <RigidBody type="fixed" colliders={false}>

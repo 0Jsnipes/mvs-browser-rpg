@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
-import { openingChapter } from '../../content/story/openingChapter'
+import { getStoryChapter } from '../../content/story/chapters'
 import { getActiveStoryMission } from '../../game/story/StoryEngine'
 import { StoryHud } from './StoryHud'
 import './GameHud.css'
@@ -57,7 +57,8 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
   const activeOverlay = useGameStore((state) => state.activeOverlay)
   const level = useProgressStore((state) => state.level)
   const story = useProgressStore((state) => state.story)
-  const storyMission = getActiveStoryMission(openingChapter, story)
+  const chapter = getStoryChapter(story.chapterId)
+  const storyMission = chapter ? getActiveStoryMission(chapter, story) : null
   const storyCombat = !developerArena && storyMission?.activity === 'combat'
   const questStates = useProgressStore((state) => state.developerArena.quests)
   const trackedQuest = academyTrainingQuests.find((quest) => questStates[quest.id]?.status === 'active')

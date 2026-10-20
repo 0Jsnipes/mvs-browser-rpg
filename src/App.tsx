@@ -15,10 +15,11 @@ import {
   instructorDialogue,
   instructorPostQuestDialogue,
 } from './content/dialogue/instructor'
-import { openingStoryDialogues } from './content/dialogue/sergeantGriff'
+import { storyDialogues } from './content/dialogue/storyDialogues'
+import { getStoryChapter } from './content/story/chapters'
 import { openingChapter } from './content/story/openingChapter'
-import { openingCutscenes } from './content/story/openingCutscenes'
-import { openingInteractions } from './content/story/openingInteractions'
+import { storyCutscenes } from './content/story/cutscenes'
+import { storyInteractions } from './content/story/interactions'
 import { resolveStoryDialogueChoice } from './game/dialogue/storyDialogue'
 import { getActiveStoryObjective } from './game/story/StoryEngine'
 import { GameWorld } from './game/core/GameWorld'
@@ -89,8 +90,8 @@ function App() {
       if (store.activeOverlay) return
       if (event.code === 'KeyE' && !event.repeat && store.pointerLocked && !store.developerArena && store.nearbyStoryInteraction) {
         event.preventDefault()
-        const interaction = openingInteractions.find((item) => item.id === store.nearbyStoryInteraction?.id)
-        const graph = interaction?.dialogueId ? openingStoryDialogues[interaction.dialogueId] : undefined
+        const interaction = storyInteractions.find((item) => item.id === store.nearbyStoryInteraction?.id)
+        const graph = interaction?.dialogueId ? storyDialogues[interaction.dialogueId] : undefined
         if (interaction?.kind === 'dialogue' && graph) {
           store.setStoryDialogue({ graphId: graph.id, nodeId: graph.startNodeId })
           store.setActiveOverlay('dialogue')
@@ -179,13 +180,15 @@ function App() {
   const setStoryDialogue = useGameStore((state) => state.setStoryDialogue)
   const progress = useProgressStore((state) => state.developerArena.quests)
   const story = useProgressStore((state) => state.story)
-  const storyObjective = getActiveStoryObjective(openingChapter, story)
+  const storyChapter = getStoryChapter(story.chapterId) ?? openingChapter
+  const storyObjective = getActiveStoryObjective(storyChapter, story)
   const requestedCutsceneId = storyObjective?.event.kind === 'cutsceneCompleted' ? storyObjective.event.targetId : null
 
   useEffect(() => {
     if (developerArena || activeOverlay !== null || !requestedCutsceneId) return
-    const cutscene = openingCutscenes.find((item) => item.id === requestedCutsceneId)
+    const cutscene = storyCutscenes.find((item) => item.id === requestedCutsceneId)
     if (!cutscene) return
+    if (document.pointerLockElement) document.exitPointerLock()
     setActiveOverlay('cutscene')
   }, [activeOverlay, developerArena, requestedCutsceneId, setActiveOverlay, story.chapterId, story.missionId, story.missions])
 
@@ -207,7 +210,7 @@ function App() {
     setActiveOverlay(null)
   }
 
-  const storyDialogueGraph = activeStoryDialogue ? openingStoryDialogues[activeStoryDialogue.graphId] : undefined
+  const storyDialogueGraph = activeStoryDialogue ? storyDialogues[activeStoryDialogue.graphId] : undefined
   const storyDialogueNode = storyDialogueGraph?.nodes[activeStoryDialogue?.nodeId ?? ''] ?? null
   const storyDialogue = storyDialogueNode ? {
     id: `${storyDialogueGraph?.id ?? 'story-dialogue'}-${storyDialogueNode.id}`,
@@ -219,7 +222,7 @@ function App() {
 
   const handleStoryDialogueChoice = (choiceId: string) => {
     const current = useGameStore.getState().activeStoryDialogue
-    const graph = current ? openingStoryDialogues[current.graphId] : undefined
+    const graph = current ? storyDialogues[current.graphId] : undefined
     if (!current || !graph) return
     const result = resolveStoryDialogueChoice(graph, current.nodeId, choiceId)
     if (result.event) useProgressStore.getState().dispatchStoryEvent(result.event)
@@ -279,7 +282,7 @@ function App() {
         />
       )}
       {activeOverlay === 'cutscene' && requestedCutsceneId && (
-        <StoryCutscenePanel key={requestedCutsceneId} cutscene={openingCutscenes.find((item) => item.id === requestedCutsceneId)!} onComplete={completeCutscene} />
+        <StoryCutscenePanel key={requestedCutsceneId} cutscene={storyCutscenes.find((item) => item.id === requestedCutsceneId)!} onComplete={completeCutscene} />
       )}
     </main>
   )

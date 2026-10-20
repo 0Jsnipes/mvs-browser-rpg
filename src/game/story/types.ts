@@ -1,8 +1,29 @@
-export type StoryEventKind = 'interact' | 'enterZone' | 'dialogueChoice' | 'cutsceneCompleted' | 'combatCompleted'
+export type StoryEventKind = 'interact' | 'enterZone' | 'dialogueChoice' | 'cutsceneCompleted' | 'combatCompleted' | 'timerElapsed'
 
 export interface StoryEvent {
   kind: StoryEventKind
   targetId: string
+  occurredAt?: number
+}
+
+export interface StoryTimedObjectiveDefinition {
+  id: string
+  description: string
+  durationMs: number
+  xpReward: number
+  checkpointId?: string
+  flags?: string[]
+}
+
+export interface StoryTimedObjectiveProgress {
+  startedAt: number
+  completed: boolean
+}
+
+export interface StoryCutsceneDefinition {
+  id: string
+  title: string
+  beats: string[]
 }
 
 export interface StoryObjectiveDefinition {
@@ -12,6 +33,7 @@ export interface StoryObjectiveDefinition {
   checkpointId?: string
   flags?: string[]
   xpReward?: number
+  startsTimedObjective?: StoryTimedObjectiveDefinition
 }
 
 export interface StoryMissionDefinition {
@@ -27,8 +49,9 @@ export interface StoryMissionDefinition {
 export interface StoryChapterDefinition {
   id: string
   title: string
-  sourceNotes: string[]
+  sourceNotes?: string[]
   missions: StoryMissionDefinition[]
+  nextChapterId?: string
 }
 
 export interface StoryMissionProgress {
@@ -42,6 +65,9 @@ export interface StoryProgress {
   checkpointId: string | null
   missions: Record<string, StoryMissionProgress>
   flags: string[]
+  completedMissionIds: string[]
+  completedChapterIds: string[]
+  timedObjectives: Record<string, StoryTimedObjectiveProgress>
 }
 
 export interface StoryEventResult {

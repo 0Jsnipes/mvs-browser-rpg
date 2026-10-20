@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { academyTrainingQuests } from '../content/quests/academyTraining'
-import { openingChapter } from '../content/story/openingChapter'
+import { getStoryChapter, storyChapters } from '../content/story/chapters'
 import { grantExperience, createInitialProfile, unlockAvailableAbilities } from '../game/progression/progression'
 import type { ProgressProfile } from '../game/progression/types'
 import { acceptQuest, applyQuestEvent } from '../game/quests/QuestEngine'
@@ -77,7 +77,10 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
   },
   dispatchStoryEvent: (event) => {
     const current = get()
-    const result = applyStoryEvent(openingChapter, current.story, event)
+    const chapter = getStoryChapter(current.story.chapterId)
+    if (!chapter) return
+    const nextChapter = chapter.nextChapterId ? getStoryChapter(chapter.nextChapterId) : undefined
+    const result = applyStoryEvent(chapter, current.story, event, nextChapter, storyChapters)
     if (!result.advancedObjective) return
     const updated = unlockAvailableAbilities(grantExperience({ ...current, story: result.progress }, result.xpAwarded))
     const saved = persist(updated)
