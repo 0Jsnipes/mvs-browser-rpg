@@ -1,121 +1,140 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import { Canvas } from '@react-three/fiber'
+import { GameHud } from './components/hud/GameHud'
+import { GameWorld } from './game/core/GameWorld'
+import { createGameInput, type GameInputState } from './game/core/input'
+import type { AttackInput } from './game/combat/types'
+import { useGameStore } from './stores/gameStore'
 import './App.css'
 
 function App() {
-  const [count, setCount] = useState(0)
+  const shellRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<GameInputState>(createGameInput())
+  const lockRequestPending = useRef(false)
+
+  useEffect(() => {
+    const shell = shellRef.current
+    const canvas = shell?.querySelector('canvas')
+    if (!shell || !canvas) return
+
+    const onPointerLockChange = () => {
+      const locked = document.pointerLockElement === canvas
+      lockRequestPending.current = false
+      inputRef.current.pointerLocked = locked
+      if (!locked) {
+        inputRef.current.keys = { forward: false, backward: false, left: false, right: false }
+        inputRef.current.pendingAttacks.length = 0
+      }
+      useGameStore.getState().setPointerLocked(locked)
+    }
+    const onMouseMove = (event: MouseEvent) => {
+      if (document.pointerLockElement !== canvas) return
+      inputRef.current.mouseDeltaX += event.movementX
+      inputRef.current.mouseDeltaY += event.movementY
+    }
+    const onMouseDown = (event: MouseEvent) => {
+      if (document.pointerLockElement !== canvas) return
+      let attack: AttackInput | null = null
+      if (event.button === 0) attack = 'light'
+      if (event.button === 2) attack = 'heavy'
+      if (attack) {
+        event.preventDefault()
+        inputRef.current.pendingAttacks.push(attack)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === 'Backquote' && !event.repeat) {
+        const store = useGameStore.getState()
+        store.setDeveloperArena(!store.developerArena)
+        return
+      }
+      if (document.pointerLockElement !== canvas) return
+
+      const keys = inputRef.current.keys
+      if (['KeyW', 'ArrowUp'].includes(event.code)) keys.forward = true
+      if (['KeyS', 'ArrowDown'].includes(event.code)) keys.backward = true
+      if (['KeyA', 'ArrowLeft'].includes(event.code)) keys.left = true
+      if (['KeyD', 'ArrowRight'].includes(event.code)) keys.right = true
+      if (event.code === 'Space' && !event.repeat) inputRef.current.jumpQueued = true
+      if ((event.code === 'ShiftLeft' || event.code === 'ShiftRight') && !event.repeat) inputRef.current.dodgeQueued = true
+      if (event.code === 'KeyR' && !event.repeat) inputRef.current.resetEnemyQueued = true
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyR'].includes(event.code)) {
+        event.preventDefault()
+      }
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      const keys = inputRef.current.keys
+      if (['KeyW', 'ArrowUp'].includes(event.code)) keys.forward = false
+      if (['KeyS', 'ArrowDown'].includes(event.code)) keys.backward = false
+      if (['KeyA', 'ArrowLeft'].includes(event.code)) keys.left = false
+      if (['KeyD', 'ArrowRight'].includes(event.code)) keys.right = false
+    }
+    const onContextMenu = (event: MouseEvent) => event.preventDefault()
+
+    document.addEventListener('pointerlockchange', onPointerLockChange)
+    document.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    shell.addEventListener('contextmenu', onContextMenu)
+
+    return () => {
+      document.removeEventListener('pointerlockchange', onPointerLockChange)
+      document.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      shell.removeEventListener('contextmenu', onContextMenu)
+      if (document.pointerLockElement === canvas) document.exitPointerLock()
+    }
+  }, [])
+
+  const activateGame = () => {
+    const canvas = shellRef.current?.querySelector('canvas')
+    if (!canvas || document.pointerLockElement === canvas || lockRequestPending.current) return
+    lockRequestPending.current = true
+    const request = canvas.requestPointerLock()
+    void request?.catch(() => { lockRequestPending.current = false })
+    window.setTimeout(() => {
+      if (document.pointerLockElement !== canvas) lockRequestPending.current = false
+    }, 300)
+  }
+
+  const activateFromSurface = (event: ReactMouseEvent<HTMLElement> | ReactPointerEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement
+    if (!target.closest('[data-ui]')) activateGame()
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <main
+      className="game-shell"
+      ref={shellRef}
+      onPointerDown={activateFromSurface}
+      onClick={activateFromSurface}
+      aria-label="MVS Academy Training Yard"
+    >
+      <Canvas
+        className="game-canvas"
+        shadows
+        dpr={[1, 1.5]}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        camera={{ position: [0, 5, 10], fov: 48, near: 0.1, far: 80 }}
+        fallback={<div className="webgl-fallback">This training yard needs WebGL enabled in your desktop browser.</div>}
+      >
+        <Suspense fallback={null}><GameWorld inputRef={inputRef} /></Suspense>
+      </Canvas>
+      <GameHud
+        onActivate={activateGame}
+        onResetEnemy={() => { inputRef.current.resetEnemyQueued = true }}
+        onResetPlayer={() => { inputRef.current.resetPlayerQueued = true }}
+      />
+    </main>
   )
 }
 

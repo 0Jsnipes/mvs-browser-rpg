@@ -1,0 +1,342 @@
+import { Physics } from '@react-three/rapier'
+import { useFrame, useThree } from '@react-three/fiber'
+import { Suspense, useMemo, useRef, type RefObject } from 'react'
+import { Color, Vector3, type Group, type Mesh, type MeshStandardMaterial } from 'three'
+import type { RapierRigidBody } from '@react-three/rapier'
+import { trainingDummy } from '../../content/characters/trainingDummy'
+import { basicMeleeAttacks } from '../../content/abilities/melee'
+import { useGameStore } from '../../stores/gameStore'
+import { TrainingDummy } from '../characters/TrainingDummy'
+import { PlayerCharacter } from '../characters/PlayerCharacter'
+import { CombatEngine } from '../combat/CombatEngine'
+import { cameraRelativeDirection } from './controls'
+import type { GameInputState } from './input'
+import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
+
+interface GameWorldProps {
+  inputRef: RefObject<GameInputState>
+}
+
+type EnemyPhase = 'idle' | 'windup' | 'active' | 'recovery'
+
+export function GameWorld({ inputRef }: GameWorldProps) {
+  const playerBody = useRef<RapierRigidBody | null>(null)
+  const enemyBody = useRef<RapierRigidBody | null>(null)
+  const playerVisual = useRef<Group | null>(null)
+  const enemyVisual = useRef<Group | null>(null)
+  const leftArm = useRef<Group | null>(null)
+  const rightArm = useRef<Group | null>(null)
+  const dodgeGlow = useRef<Mesh | null>(null)
+  const enemyTelegraph = useRef<Mesh | null>(null)
+  const enemyChestMaterial = useRef<MeshStandardMaterial | null>(null)
+  const combat = useMemo(
+    () => new CombatEngine(basicMeleeAttacks, { enemyMaxHealth: trainingDummy.maxHealth }),
+    [],
+  )
+  const enemyBrain = useRef({ phase: 'idle' as EnemyPhase, phaseEndsAt: 0, nextAttackAt: 1500 })
+  const enemyDisabled = useRef(false)
+  const enemyHitUntil = useRef(0)
+  const playerHitUntil = useRef(0)
+  const lastHudUpdate = useRef(0)
+  const lastMessageUntil = useRef(0)
+  const cameraYaw = useRef(0)
+  const cameraPitch = useRef(0.27)
+  const cameraPosition = useMemo(() => new Vector3(), [])
+  const cameraTarget = useMemo(() => new Vector3(), [])
+  const sunTint = useMemo(() => new Color('#ffd9a0'), [])
+  const { camera } = useThree()
+  const setEnemyIntent = useGameStore((state) => state.setEnemyIntent)
+
+  useFrame((_, delta) => {
+    const now = performance.now()
+    const input = inputRef.current
+    const player = playerBody.current
+    const enemy = enemyBody.current
+    const playerPosition = player?.translation()
+    const enemyPosition = enemy?.translation()
+
+    if (!player || !enemy || !playerPosition || !enemyPosition) return
+
+    cameraYaw.current -= input.mouseDeltaX * 0.0025
+    cameraPitch.current = Math.max(
+      0.08,
+      Math.min(0.88, cameraPitch.current + input.mouseDeltaY * 0.0018),
+    )
+    input.mouseDeltaX = 0
+    input.mouseDeltaY = 0
+
+    const movement = cameraRelativeDirection(input.keys, cameraYaw.current)
+    const baseForward = { x: -Math.sin(cameraYaw.current), z: -Math.cos(cameraYaw.current) }
+    const currentSnapshot = combat.getSnapshot(now)
+
+    if (input.dodgeQueued) {
+      input.dodgeQueued = false
+      const direction = Math.hypot(movement.x, movement.z) > 0 ? movement : baseForward
+      if (combat.requestDodge(now, direction)) {
+        useGameStore.getState().setStatusMessage('EVADE • INVULNERABLE')
+        lastMessageUntil.current = now + 850
+      } else if (!currentSnapshot.dodgeReady) {
+        useGameStore.getState().setStatusMessage('DODGE RECHARGING')
+        lastMessageUntil.current = now + 600
+      }
+    }
+
+    while (input.pendingAttacks.length > 0) {
+      combat.requestAttack(input.pendingAttacks.shift()!, now)
+    }
+
+    const snapshot = combat.getSnapshot(now)
+    if (input.jumpQueued) {
+      input.jumpQueued = false
+      const velocity = player.linvel()
+      const grounded = playerPosition.y <= 1.04 && velocity.y <= 0.25
+      if (grounded && snapshot.playerActionState !== 'dead') {
+        player.setLinvel({ x: velocity.x, y: 6.2, z: velocity.z }, true)
+      }
+    }
+
+    const grounded = playerPosition.y <= 1.04 && player.linvel().y <= 0.25
+    const dodgeDirection = snapshot.dodgeDirection
+    const movementDirection = snapshot.dodgeActive ? dodgeDirection : movement
+    const movementSpeed = snapshot.dodgeActive ? 9.2 : 4.35
+    const playerVelocity = player.linvel()
+    const isPlayerAlive = snapshot.playerActionState !== 'dead'
+    player.setLinvel({
+      x: isPlayerAlive ? movementDirection.x * movementSpeed : 0,
+      y: playerVelocity.y,
+      z: isPlayerAlive ? movementDirection.z * movementSpeed : 0,
+    }, true)
+
+    if (playerVisual.current) {
+      if (Math.hypot(movement.x, movement.z) > 0.05) {
+        const wantedYaw = Math.atan2(-movement.x, -movement.z)
+        const angleDelta = Math.atan2(
+          Math.sin(wantedYaw - playerVisual.current.rotation.y),
+          Math.cos(wantedYaw - playerVisual.current.rotation.y),
+        )
+        playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * 12)
+      }
+      playerVisual.current.position.y = -0.92 + (grounded && Math.hypot(movement.x, movement.z) > 0.05
+        ? Math.sin(now * 0.015) * 0.025
+        : 0)
+      playerVisual.current.rotation.z = snapshot.dodgeActive ? 0.3 : 0
+    }
+
+    const attackingArm = snapshot.playerActionState === 'startup'
+      ? 0.35
+      : snapshot.playerActionState === 'active'
+        ? -1.18
+        : snapshot.playerActionState === 'recovery'
+          ? -0.18
+          : snapshot.playerActionState === 'stagger'
+            ? 0.65
+            : 0
+    if (rightArm.current) rightArm.current.rotation.x += (attackingArm - rightArm.current.rotation.x) * Math.min(1, delta * 16)
+    if (leftArm.current) {
+      const alternate = snapshot.currentAttackId === 'light-two' || snapshot.currentAttackId === 'light-three'
+      const target = alternate ? attackingArm : 0
+      leftArm.current.rotation.x += (target - leftArm.current.rotation.x) * Math.min(1, delta * 16)
+    }
+    if (dodgeGlow.current) dodgeGlow.current.visible = snapshot.dodgeActive
+    if (now < playerHitUntil.current && playerVisual.current) {
+      playerVisual.current.scale.set(1.035, 0.96, 1.035)
+    } else if (playerVisual.current) {
+      playerVisual.current.scale.set(1, 1, 1)
+    }
+
+    const toEnemyX = enemyPosition.x - playerPosition.x
+    const toEnemyZ = enemyPosition.z - playerPosition.z
+    const playerEnemyDistance = Math.hypot(toEnemyX, toEnemyZ)
+    if (snapshot.playerActionState === 'active' && playerEnemyDistance > 0) {
+      const targetX = toEnemyX / playerEnemyDistance
+      const targetZ = toEnemyZ / playerEnemyDistance
+      const forwardX = -Math.sin(playerVisual.current?.rotation.y ?? 0)
+      const forwardZ = -Math.cos(playerVisual.current?.rotation.y ?? 0)
+      const dot = Math.max(-1, Math.min(1, forwardX * targetX + forwardZ * targetZ))
+      const cross = forwardX * targetZ - forwardZ * targetX
+      const angle = Math.atan2(cross, dot)
+      const hit = combat.tryPlayerHit(playerEnemyDistance, angle, now)
+      if (hit?.applied) {
+        enemyHitUntil.current = now + 260
+        useGameStore.getState().setStatusMessage(`${snapshot.currentAttackLabel ?? 'STRIKE'} • ${hit.amount} DAMAGE`)
+        lastMessageUntil.current = now + 1100
+      }
+    }
+
+    const afterPlayerHit = combat.getSnapshot(now)
+    if (afterPlayerHit.enemyActionState === 'dead') {
+      if (!enemyDisabled.current) {
+        enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        enemy.setEnabled(false)
+        enemyDisabled.current = true
+        enemyBrain.current.phase = 'idle'
+        setEnemyIntent('idle')
+      }
+      if (enemyVisual.current) {
+        enemyVisual.current.rotation.z += (-1.22 - enemyVisual.current.rotation.z) * Math.min(1, delta * 5)
+      }
+    } else {
+      if (enemyDisabled.current) {
+        enemy.setEnabled(true)
+        enemy.setTranslation({ x: 0, y: 0.94, z: -2.0 }, true)
+        enemy.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true)
+        enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        enemyDisabled.current = false
+        if (enemyVisual.current) enemyVisual.current.rotation.set(0, 0, 0)
+      }
+
+      const toPlayerX = playerPosition.x - enemyPosition.x
+      const toPlayerZ = playerPosition.z - enemyPosition.z
+      const distance = Math.hypot(toPlayerX, toPlayerZ)
+      const brain = enemyBrain.current
+      const desiredStopDistance = trainingDummy.meleeRange + 0.45
+      if (enemyVisual.current && distance > 0.05) {
+        enemyVisual.current.rotation.y = Math.atan2(-toPlayerX, -toPlayerZ)
+      }
+
+      if (!input.pointerLocked) {
+        brain.phase = 'idle'
+        brain.phaseEndsAt = 0
+        brain.nextAttackAt = now + 900
+        setEnemyIntent('idle')
+      }
+
+      if (input.pointerLocked && brain.phase === 'idle' && distance <= desiredStopDistance && now >= brain.nextAttackAt) {
+        brain.phase = 'windup'
+        brain.phaseEndsAt = now + trainingDummy.attackWindupMs
+        setEnemyIntent('windup')
+      } else if (input.pointerLocked && brain.phase === 'windup' && now >= brain.phaseEndsAt) {
+        brain.phase = 'active'
+        brain.phaseEndsAt = now + trainingDummy.attackActiveMs
+        setEnemyIntent('active')
+        if (distance <= trainingDummy.meleeRange + 0.45) {
+          const damage = combat.damagePlayer(trainingDummy.attackDamage, now)
+          if (damage.applied) {
+            playerHitUntil.current = now + 270
+            useGameStore.getState().setStatusMessage(`YOU ARE HIT • ${damage.amount} DAMAGE`)
+            lastMessageUntil.current = now + 1100
+          } else if (combat.getSnapshot(now).playerInvulnerable) {
+            useGameStore.getState().setStatusMessage('EVADE • ATTACK AVOIDED')
+            lastMessageUntil.current = now + 850
+          }
+        }
+      } else if (input.pointerLocked && brain.phase === 'active' && now >= brain.phaseEndsAt) {
+        brain.phase = 'recovery'
+        brain.phaseEndsAt = now + trainingDummy.attackRecoveryMs
+        setEnemyIntent('recovery')
+      } else if (input.pointerLocked && brain.phase === 'recovery' && now >= brain.phaseEndsAt) {
+        brain.phase = 'idle'
+        brain.nextAttackAt = now + 360
+        setEnemyIntent('idle')
+      }
+
+      const enemyVelocity = enemy.linvel()
+      const canPursue = input.pointerLocked && brain.phase === 'idle' && distance > desiredStopDistance
+      const pursuitX = canPursue && distance > 0 ? (toPlayerX / distance) * trainingDummy.pursuitSpeed : 0
+      const pursuitZ = canPursue && distance > 0 ? (toPlayerZ / distance) * trainingDummy.pursuitSpeed : 0
+      enemy.setLinvel({ x: pursuitX, y: enemyVelocity.y, z: pursuitZ }, true)
+
+      if (enemyTelegraph.current) {
+        const windingUp = brain.phase === 'windup'
+        enemyTelegraph.current.visible = windingUp
+        enemyTelegraph.current.rotation.y += delta * 1.8
+        enemyTelegraph.current.scale.setScalar(windingUp ? 1.15 + Math.sin(now * 0.018) * 0.12 : 1)
+      }
+      if (enemyChestMaterial.current) {
+        const flash = now < enemyHitUntil.current
+        enemyChestMaterial.current.color.set(flash ? '#e8b778' : '#936542')
+        enemyChestMaterial.current.emissive.set(flash ? '#803d19' : '#000000')
+        enemyChestMaterial.current.emissiveIntensity = flash ? 0.85 : 0
+      }
+      if (enemyVisual.current) {
+        const pulse = now < enemyHitUntil.current ? 1 + Math.sin(now * 0.055) * 0.035 : 1
+        enemyVisual.current.scale.set(pulse, pulse, pulse)
+      }
+    }
+
+    if (input.resetEnemyQueued) {
+      input.resetEnemyQueued = false
+      combat.resetEnemy()
+      enemyBrain.current = { phase: 'idle', phaseEndsAt: 0, nextAttackAt: now + 900 }
+      setEnemyIntent('idle')
+      enemyDisabled.current = false
+      enemy.setEnabled(true)
+      enemy.setTranslation({ x: 0, y: 0.94, z: -2.0 }, true)
+      enemy.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true)
+      enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      if (enemyVisual.current) enemyVisual.current.rotation.set(0, 0, 0)
+      useGameStore.getState().setStatusMessage('TRAINING DUMMY RESET')
+      lastMessageUntil.current = now + 850
+    }
+
+    if (input.resetPlayerQueued) {
+      input.resetPlayerQueued = false
+      combat.resetPlayer()
+      player.setTranslation({ x: 0, y: 0.98, z: 3.4 }, true)
+      player.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      if (playerVisual.current) playerVisual.current.rotation.set(0, 0, 0)
+      useGameStore.getState().setStatusMessage('TRAINEE RESTORED')
+      lastMessageUntil.current = now + 850
+    }
+
+    cameraTarget.set(playerPosition.x, playerPosition.y + 0.36, playerPosition.z)
+    const cameraDistance = 7.2
+    const pitch = cameraPitch.current
+    cameraPosition.set(
+      playerPosition.x + Math.sin(cameraYaw.current) * Math.cos(pitch) * cameraDistance,
+      playerPosition.y + 1.2 + Math.sin(pitch) * cameraDistance,
+      playerPosition.z + Math.cos(cameraYaw.current) * Math.cos(pitch) * cameraDistance,
+    )
+    camera.position.lerp(cameraPosition, 1 - Math.exp(-8 * delta))
+    camera.lookAt(cameraTarget)
+
+    if (now >= lastMessageUntil.current && useGameStore.getState().statusMessage) {
+      useGameStore.getState().setStatusMessage('')
+    }
+    if (now - lastHudUpdate.current >= 140) {
+      lastHudUpdate.current = now
+      useGameStore.getState().setCombat(combat.getSnapshot(now))
+    }
+  })
+
+  return (
+    <>
+      <color attach="background" args={['#aeb9b4']} />
+      <fog attach="fog" args={['#aeb9b4', 18, 38]} />
+      <ambientLight intensity={1.6} color="#d9dfd8" />
+      <hemisphereLight args={['#e4ece6', '#59615b', 1.1]} />
+      <directionalLight
+        castShadow
+        position={[-7, 12, 5]}
+        intensity={3.15}
+        color={sunTint}
+        shadow-mapSize-width={1536}
+        shadow-mapSize-height={1536}
+        shadow-camera-left={-16}
+        shadow-camera-right={16}
+        shadow-camera-top={16}
+        shadow-camera-bottom={-16}
+        shadow-bias={-0.0002}
+      />
+      <AcademyYard />
+      <Suspense fallback={null}>
+        <Physics gravity={[0, -9.81, 0]} colliders={false}>
+          <AcademyYardColliders />
+          <PlayerCharacter
+            bodyRef={playerBody}
+            visualRef={playerVisual}
+            leftArmRef={leftArm}
+            rightArmRef={rightArm}
+            dodgeGlowRef={dodgeGlow}
+          />
+          <TrainingDummy
+            bodyRef={enemyBody}
+            visualRef={enemyVisual}
+            telegraphRef={enemyTelegraph}
+            chestMaterialRef={enemyChestMaterial}
+          />
+        </Physics>
+      </Suspense>
+    </>
+  )
+}

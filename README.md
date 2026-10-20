@@ -1,75 +1,47 @@
-# React + TypeScript + Vite
+# MVS Browser RPG
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A desktop browser prototype for third-person movement and real-time combo combat. Phase 1 is a procedural academy training yard with a trainee, sparring construct, and a small combat HUD.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Open the local URL printed by Vite. Click the yard to lock the pointer. Press `Escape` to release it.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Controls
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- `W A S D`: move relative to the camera
+- Mouse: orbit the follow camera
+- `Space`: jump
+- `Shift`: dodge (costs stamina and has a cooldown)
+- Left mouse: three-hit light chain
+- Right mouse: heavy attack, or a light-to-heavy finisher during the combo window
+- `R`: reset the sparring construct
+- `~`: open or close the developer arena panel
 
+The target pursues the player and signals its melee windup with an amber ring. The target can be reset from the HUD after defeat.
+
+## Project layout
+
+- `src/game/core`: input and frame-rate gameplay loop
+- `src/game/combat`: deterministic combat, damage, and cooldown rules
+- `src/game/characters`: procedural character views
+- `src/game/world`: procedural yard and physical boundaries
+- `src/game/progression`, `quests`, `dialogue`, `saves`: reserved for later phases
+- `src/content`: reusable ability and character definitions
+- `src/components/hud`: low-frequency React HUD
+- `src/stores`: Zustand state shared with the HUD
+- `tests`: combat unit tests
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run build
 ```
+
+This phase uses procedural geometry only. It does not include story chapters, quests, inventory, persistence, login, multiplayer, or supernatural abilities.
