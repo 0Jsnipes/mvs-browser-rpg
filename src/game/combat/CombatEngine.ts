@@ -31,12 +31,12 @@ const DEFAULT_OPTIONS: Required<CombatOptions> = {
   playerMaxHealth: 100,
   playerMaxStamina: 100,
   enemyMaxHealth: 120,
-  dodgeCooldownMs: 900,
-  dodgeDurationMs: 260,
-  dodgeInvulnerabilityMs: 220,
+  dodgeCooldownMs: 1100,
+  dodgeDurationMs: 340,
+  dodgeInvulnerabilityMs: 250,
   dodgeStaminaCost: 25,
   staminaRegenerationPerSecond: 18,
-  staggerDurationMs: 360,
+  staggerDurationMs: 440,
 }
 
 export class CombatEngine {

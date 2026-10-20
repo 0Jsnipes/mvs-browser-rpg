@@ -28,8 +28,8 @@ export const academyAssessmentChapter: StoryChapterDefinition = {
       activity: 'combat',
       combatEncounter: {
         id: 'academy-cadet-spar', displayName: 'Academy Sparring Cadet', modelId: 'cadet',
-        maxHealth: 78, pursuitSpeed: 1.35, meleeRange: 1.65, attackDamage: 7,
-        attackWindupMs: 740, attackActiveMs: 170, attackRecoveryMs: 820,
+        maxHealth: 78, pursuitSpeed: 1.1, meleeRange: 1.65, attackDamage: 7,
+        attackWindupMs: 1050, attackActiveMs: 230, attackRecoveryMs: 1000,
       },
       objectives: [
         { id: 'field-exercise-briefing', description: 'Listen to the field exercise briefing', event: { kind: 'cutsceneCompleted', targetId: 'field-exercise-briefing' } },
@@ -69,8 +69,8 @@ export const planetCaladiChapter: StoryChapterDefinition = {
       activity: 'combat',
       combatEncounter: {
         id: 'caladi-dalki-scout', displayName: 'Dalki Opponent', modelId: 'dalki',
-        maxHealth: 150, pursuitSpeed: 1.55, meleeRange: 1.9, attackDamage: 12,
-        attackWindupMs: 820, attackActiveMs: 190, attackRecoveryMs: 860,
+        maxHealth: 150, pursuitSpeed: 1.25, meleeRange: 1.9, attackDamage: 12,
+        attackWindupMs: 1150, attackActiveMs: 240, attackRecoveryMs: 1050,
       },
       nextMissionId: 'caladi-extraction',
     },
@@ -112,8 +112,8 @@ export const arrivalsChapter: StoryChapterDefinition = {
       activity: 'combat',
       combatEncounter: {
         id: 'frontier-dalki-assault', displayName: 'Dalki Attacker', modelId: 'dalki',
-        maxHealth: 175, pursuitSpeed: 1.62, meleeRange: 1.95, attackDamage: 13,
-        attackWindupMs: 790, attackActiveMs: 190, attackRecoveryMs: 840,
+        maxHealth: 175, pursuitSpeed: 1.3, meleeRange: 1.95, attackDamage: 13,
+        attackWindupMs: 1200, attackActiveMs: 250, attackRecoveryMs: 1100,
       },
       objectives: [
         { id: 'invasion-alert', description: 'Hear the outpost alert', event: { kind: 'cutsceneCompleted', targetId: 'invasion-alert' } },
@@ -149,8 +149,8 @@ export const humanConflictChapter: StoryChapterDefinition = {
       activity: 'combat',
       combatEncounter: {
         id: 'faction-combatant', displayName: 'Faction Combatant', modelId: 'vampire',
-        maxHealth: 190, pursuitSpeed: 1.7, meleeRange: 1.8, attackDamage: 14,
-        attackWindupMs: 740, attackActiveMs: 170, attackRecoveryMs: 790,
+        maxHealth: 190, pursuitSpeed: 1.35, meleeRange: 1.8, attackDamage: 14,
+        attackWindupMs: 1150, attackActiveMs: 240, attackRecoveryMs: 1100,
       },
       objectives: [
         { id: 'trial-intro', description: 'Prepare for the combat trial', event: { kind: 'cutsceneCompleted', targetId: 'trial-intro' } },
@@ -214,8 +214,8 @@ export const dalkiWarChapter: StoryChapterDefinition = {
       activity: 'combat',
       combatEncounter: {
         id: 'full-war-dalki', displayName: 'Dalki Warrior', modelId: 'dalki',
-        maxHealth: 230, pursuitSpeed: 1.78, meleeRange: 2.05, attackDamage: 16,
-        attackWindupMs: 760, attackActiveMs: 185, attackRecoveryMs: 780,
+        maxHealth: 230, pursuitSpeed: 1.4, meleeRange: 2.05, attackDamage: 16,
+        attackWindupMs: 1250, attackActiveMs: 260, attackRecoveryMs: 1150,
       },
       objectives: [
         { id: 'frontline-briefing', description: 'Take your position on the first front', event: { kind: 'cutsceneCompleted', targetId: 'frontline-briefing' } },

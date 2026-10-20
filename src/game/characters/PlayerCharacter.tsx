@@ -9,6 +9,8 @@ interface PlayerCharacterProps {
   visualRef: RefObject<Group | null>
   leftArmRef: RefObject<Object3D | null>
   rightArmRef: RefObject<Object3D | null>
+  leftLegRef: RefObject<Object3D | null>
+  rightLegRef: RefObject<Object3D | null>
   dodgeGlowRef: RefObject<Mesh | null>
   spawnPosition?: [number, number, number]
 }
@@ -18,6 +20,8 @@ export function PlayerCharacter({
   visualRef,
   leftArmRef,
   rightArmRef,
+  leftLegRef,
+  rightLegRef,
   dodgeGlowRef,
   spawnPosition = [0, 0.98, 3.4],
 }: PlayerCharacterProps) {
@@ -36,7 +40,7 @@ export function PlayerCharacter({
           <sphereGeometry args={[0.68, 12, 10]} />
           <meshBasicMaterial color="#a6f0ed" transparent opacity={0.3} depthWrite={false} />
         </mesh>
-        <CharacterModel character="quinn" leftArmRef={leftArmRef} rightArmRef={rightArmRef} />
+        <CharacterModel character="quinn" leftArmRef={leftArmRef} rightArmRef={rightArmRef} leftLegRef={leftLegRef} rightLegRef={rightLegRef} />
       </group>
     </RigidBody>
   )

@@ -16,6 +16,7 @@ import { cameraRelativeDirection } from './controls'
 import type { GameInputState } from './input'
 import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
 import { StoryWorld } from './StoryWorld'
+import { GAMEPLAY_PACING } from './pacing'
 import { getStoryChapter } from '../../content/story/chapters'
 import { getActiveStoryMission, getActiveStoryObjective } from '../story/StoryEngine'
 import { StoryEnvironment } from '../world/StoryEnvironment'
@@ -67,6 +68,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const enemyVisual = useRef<Group | null>(null)
   const leftArm = useRef<Object3D | null>(null)
   const rightArm = useRef<Object3D | null>(null)
+  const leftLeg = useRef<Object3D | null>(null)
+  const rightLeg = useRef<Object3D | null>(null)
   const dodgeGlow = useRef<Mesh | null>(null)
   const enemyTelegraph = useRef<Mesh | null>(null)
   const enemyChestMaterial = useRef<MeshStandardMaterial | null>(null)
@@ -168,7 +171,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     const grounded = playerPosition.y <= 1.04 && player.linvel().y <= 0.25
     const dodgeDirection = snapshot.dodgeDirection
     const movementDirection = snapshot.dodgeActive ? dodgeDirection : movement
-    const movementSpeed = snapshot.dodgeActive ? 9.2 : 4.35
+    const movementSpeed = snapshot.dodgeActive ? GAMEPLAY_PACING.dodgeSpeed : GAMEPLAY_PACING.combatWalkSpeed
     const playerVelocity = player.linvel()
     const isPlayerAlive = snapshot.playerActionState !== 'dead'
     player.setLinvel({
@@ -184,10 +187,10 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
           Math.sin(wantedYaw - playerVisual.current.rotation.y),
           Math.cos(wantedYaw - playerVisual.current.rotation.y),
         )
-        playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * 12)
+        playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * GAMEPLAY_PACING.characterTurnSpeed)
       }
       playerVisual.current.position.y = -0.92 + (grounded && Math.hypot(movement.x, movement.z) > 0.05
-        ? Math.sin(now * 0.015) * 0.025
+        ? Math.max(0, Math.sin(now * 0.009)) * 0.03
         : 0)
       playerVisual.current.rotation.z = snapshot.dodgeActive ? 0.3 : 0
     }
@@ -201,12 +204,18 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
           : snapshot.playerActionState === 'stagger'
             ? 0.65
             : 0
-    if (rightArm.current) rightArm.current.rotation.x += (attackingArm - rightArm.current.rotation.x) * Math.min(1, delta * 16)
+    const walking = Math.hypot(movement.x, movement.z) > 0.05 && isPlayerAlive && !snapshot.dodgeActive
+    const stride = walking ? Math.sin(now * 0.007) * 0.34 : 0
+    const rightArmTarget = attackingArm || stride * 0.45
+    const leftArmTarget = snapshot.currentAttackId === 'light-two' || snapshot.currentAttackId === 'light-three'
+      ? attackingArm
+      : -stride * 0.45
+    if (rightArm.current) rightArm.current.rotation.x += (rightArmTarget - rightArm.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
     if (leftArm.current) {
-      const alternate = snapshot.currentAttackId === 'light-two' || snapshot.currentAttackId === 'light-three'
-      const target = alternate ? attackingArm : 0
-      leftArm.current.rotation.x += (target - leftArm.current.rotation.x) * Math.min(1, delta * 16)
+      leftArm.current.rotation.x += (leftArmTarget - leftArm.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
     }
+    if (leftLeg.current) leftLeg.current.rotation.x += (stride - leftLeg.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
+    if (rightLeg.current) rightLeg.current.rotation.x += (-stride - rightLeg.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
     if (dodgeGlow.current) dodgeGlow.current.visible = snapshot.dodgeActive
     if (now < playerHitUntil.current && playerVisual.current) {
       playerVisual.current.scale.set(1.035, 0.96, 1.035)
@@ -320,8 +329,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       if (enemyTelegraph.current) {
         const windingUp = brain.phase === 'windup'
         enemyTelegraph.current.visible = windingUp
-        enemyTelegraph.current.rotation.y += delta * 1.8
-        enemyTelegraph.current.scale.setScalar(windingUp ? 1.15 + Math.sin(now * 0.018) * 0.12 : 1)
+        enemyTelegraph.current.rotation.y += delta * 0.9
+        enemyTelegraph.current.scale.setScalar(windingUp ? 1.15 + Math.sin(now * 0.008) * 0.1 : 1)
       }
       if (enemyChestMaterial.current) {
         if (trackedEnemyMaterial.current !== enemyChestMaterial.current) {
@@ -374,7 +383,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       playerPosition.y + 1.2 + Math.sin(pitch) * cameraDistance,
       playerPosition.z + Math.cos(cameraYaw.current) * Math.cos(pitch) * cameraDistance,
     )
-    camera.position.lerp(cameraPosition, 1 - Math.exp(-8 * delta))
+    camera.position.lerp(cameraPosition, 1 - Math.exp(-GAMEPLAY_PACING.cameraFollowSpeed * delta))
     camera.lookAt(cameraTarget)
 
     if (now >= lastMessageUntil.current && useGameStore.getState().statusMessage) {
@@ -414,8 +423,10 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
           <PlayerCharacter
             bodyRef={playerBody}
             visualRef={playerVisual}
-            leftArmRef={leftArm}
-            rightArmRef={rightArm}
+          leftArmRef={leftArm}
+          rightArmRef={rightArm}
+          leftLegRef={leftLeg}
+          rightLegRef={rightLeg}
             dodgeGlowRef={dodgeGlow}
             spawnPosition={[0, 0.98, playerSpawnZ]}
           />

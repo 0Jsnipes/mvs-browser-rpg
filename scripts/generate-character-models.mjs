@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Scene, SphereGeometry, TorusGeometry } from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 
 // GLTFExporter uses FileReader only when it packages the final binary. Node has
@@ -81,6 +82,11 @@ function box(parent, name, size, mat, position, rotation) {
   return add(parent, name, geometry(key, () => new BoxGeometry(...size)), mat, position, [1, 1, 1], rotation)
 }
 
+function roundedBox(parent, name, size, mat, position, rotation, radius = 0.045) {
+  const key = `rounded-box:${size.join(',')}:${radius}`
+  return add(parent, name, geometry(key, () => new RoundedBoxGeometry(...size, 1, radius)), mat, position, [1, 1, 1], rotation)
+}
+
 function sphere(parent, name, mat, position, scale, segments = 10) {
   const key = `sphere:${segments}`
   return add(parent, name, geometry(key, () => new SphereGeometry(1, segments, Math.max(6, segments - 2))), mat, position, scale)
@@ -100,25 +106,29 @@ function makeHuman(name, palette) {
 
   // Feet, tapered legs and a compact belt make the silhouette read clearly at game distance.
   for (const side of [-1, 1]) {
-    box(root, `${name}.boot.${side}`, [0.22, 0.16, 0.34], mats.boot, [side * 0.14, 0.1, -0.035])
-    box(root, `${name}.boot.toe.${side}`, [0.19, 0.075, 0.16], mats.bootTrim, [side * 0.14, 0.12, -0.15])
-    cylinder(root, `${name}.leg.${side}`, 0.12, 0.145, 0.58, palette.trouser, [side * 0.14, 0.48, 0.015], 8, [0, 0, side * -0.025])
-    box(root, `${name}.knee.${side}`, [0.19, 0.12, 0.21], palette.trouserHighlight, [side * 0.14, 0.48, -0.025])
-    box(root, `${name}.cuff.${side}`, [0.205, 0.055, 0.21], mats.dark, [side * 0.14, 0.21, 0.008])
+    const pivot = new Group()
+    pivot.name = side < 0 ? 'leg_L' : 'leg_R'
+    pivot.position.set(side * 0.14, 0.76, 0)
+    root.add(pivot)
+    roundedBox(pivot, `${name}.boot.${side}`, [0.22, 0.16, 0.34], mats.boot, [0, -0.66, -0.035])
+    roundedBox(pivot, `${name}.boot.toe.${side}`, [0.19, 0.075, 0.16], mats.bootTrim, [0, -0.64, -0.15], undefined, 0.028)
+    cylinder(pivot, `${name}.leg.${side}`, 0.12, 0.145, 0.58, palette.trouser, [0, -0.28, 0.015], 8, [0, 0, side * -0.025])
+    roundedBox(pivot, `${name}.knee.${side}`, [0.19, 0.12, 0.21], palette.trouserHighlight, [0, -0.28, -0.025], undefined, 0.035)
+    roundedBox(pivot, `${name}.cuff.${side}`, [0.205, 0.055, 0.21], mats.dark, [0, -0.55, 0.008], undefined, 0.025)
   }
-  box(root, `${name}.hips`, [0.45, 0.24, 0.31], palette.trouser, [0, 0.78, 0])
-  box(root, `${name}.belt`, [0.49, 0.09, 0.34], palette.belt, [0, 0.82, -0.008])
-  box(root, `${name}.buckle`, [0.11, 0.09, 0.035], mats.gold, [0, 0.82, -0.185])
-  box(root, `${name}.jacket`, [palette.width, 0.6, 0.34], palette.coat, [0, 1.16, 0])
-  box(root, `${name}.jacket.hem`, [palette.width + 0.035, 0.11, 0.36], palette.coatDark, [0, 0.87, 0])
-  box(root, `${name}.shirt`, [0.21, 0.51, 0.035], mats.shirt, [0, 1.18, -0.184])
-  box(root, `${name}.collar.L`, [0.14, 0.12, 0.07], palette.coatLight, [-0.09, 1.48, -0.17], [0, 0, -0.34])
-  box(root, `${name}.collar.R`, [0.14, 0.12, 0.07], palette.coatLight, [0.09, 1.48, -0.17], [0, 0, 0.34])
-  box(root, `${name}.lapel`, [0.055, 0.38, 0.035], palette.coatLight, [0.025, 1.2, -0.21], [0, 0, -0.07])
-  box(root, `${name}.pocket.L`, [0.13, 0.14, 0.055], palette.coatDark, [-0.135, 1.22, -0.2])
-  box(root, `${name}.pocket.R`, [0.13, 0.14, 0.055], palette.coatDark, [0.135, 1.22, -0.2])
-  box(root, `${name}.pocket.flap.L`, [0.14, 0.045, 0.06], palette.coatLight, [-0.135, 1.31, -0.205])
-  box(root, `${name}.pocket.flap.R`, [0.14, 0.045, 0.06], palette.coatLight, [0.135, 1.31, -0.205])
+  roundedBox(root, `${name}.hips`, [0.45, 0.24, 0.31], palette.trouser, [0, 0.78, 0])
+  roundedBox(root, `${name}.belt`, [0.49, 0.09, 0.34], palette.belt, [0, 0.82, -0.008], undefined, 0.025)
+  roundedBox(root, `${name}.buckle`, [0.11, 0.09, 0.035], mats.gold, [0, 0.82, -0.185], undefined, 0.015)
+  roundedBox(root, `${name}.jacket`, [palette.width, 0.6, 0.34], palette.coat, [0, 1.16, 0], undefined, 0.085)
+  roundedBox(root, `${name}.jacket.hem`, [palette.width + 0.035, 0.11, 0.36], palette.coatDark, [0, 0.87, 0], undefined, 0.035)
+  roundedBox(root, `${name}.shirt`, [0.21, 0.51, 0.035], mats.shirt, [0, 1.18, -0.184], undefined, 0.012)
+  roundedBox(root, `${name}.collar.L`, [0.14, 0.12, 0.07], palette.coatLight, [-0.09, 1.48, -0.17], [0, 0, -0.34], 0.02)
+  roundedBox(root, `${name}.collar.R`, [0.14, 0.12, 0.07], palette.coatLight, [0.09, 1.48, -0.17], [0, 0, 0.34], 0.02)
+  roundedBox(root, `${name}.lapel`, [0.055, 0.38, 0.035], palette.coatLight, [0.025, 1.2, -0.21], [0, 0, -0.07], 0.015)
+  roundedBox(root, `${name}.pocket.L`, [0.13, 0.14, 0.055], palette.coatDark, [-0.135, 1.22, -0.2], undefined, 0.025)
+  roundedBox(root, `${name}.pocket.R`, [0.13, 0.14, 0.055], palette.coatDark, [0.135, 1.22, -0.2], undefined, 0.025)
+  roundedBox(root, `${name}.pocket.flap.L`, [0.14, 0.045, 0.06], palette.coatLight, [-0.135, 1.31, -0.205], undefined, 0.018)
+  roundedBox(root, `${name}.pocket.flap.R`, [0.14, 0.045, 0.06], palette.coatLight, [0.135, 1.31, -0.205], undefined, 0.018)
   for (const y of [1.0, 1.12, 1.24, 1.36]) {
     sphere(root, `${name}.button.${y}`, mats.goldDark, [0, y, -0.218], [0.018, 0.018, 0.012], 8)
   }
@@ -132,9 +142,9 @@ function makeHuman(name, palette) {
     root.add(pivot)
     sphere(pivot, `${name}.shoulder.${side}`, palette.coatLight, [0, -0.015, 0], [0.145, 0.14, 0.17], 8)
     cylinder(pivot, `${name}.sleeve.${side}`, 0.105, 0.145, 0.38, palette.coat, [0, -0.23, 0], 8, [0, 0, side * -0.09])
-    box(pivot, `${name}.sleeveBand.${side}`, [0.23, 0.07, 0.22], palette.coatDark, [0, -0.39, 0])
+    roundedBox(pivot, `${name}.sleeveBand.${side}`, [0.23, 0.07, 0.22], palette.coatDark, [0, -0.39, 0], undefined, 0.03)
     cylinder(pivot, `${name}.forearm.${side}`, 0.095, 0.11, 0.29, palette.coat, [0, -0.54, 0], 8, [0, 0, side * -0.04])
-    box(pivot, `${name}.glove.${side}`, [0.17, 0.13, 0.17], mats.boot, [0, -0.75, -0.01])
+    roundedBox(pivot, `${name}.glove.${side}`, [0.17, 0.13, 0.17], mats.boot, [0, -0.75, -0.01], undefined, 0.04)
     sphere(pivot, `${name}.hand.${side}`, mats.skin, [0, -0.77, -0.07], [0.075, 0.08, 0.08], 8)
   }
 

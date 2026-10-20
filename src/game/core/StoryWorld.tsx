@@ -9,6 +9,7 @@ import { useProgressStore } from '../../stores/progressStore'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
 import { getActiveStoryMission, getActiveStoryObjective, getStoryTimedObjectives } from '../story/StoryEngine'
 import { cameraRelativeDirection } from './controls'
+import { GAMEPLAY_PACING } from './pacing'
 import type { GameInputState } from './input'
 import { StoryEnvironment } from '../world/StoryEnvironment'
 import type { StoryObjectiveDefinition } from '../story/types'
@@ -35,6 +36,8 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
   const playerVisual = useRef<Group | null>(null)
   const leftArm = useRef<Object3D | null>(null)
   const rightArm = useRef<Object3D | null>(null)
+  const leftLeg = useRef<Object3D | null>(null)
+  const rightLeg = useRef<Object3D | null>(null)
   const dodgeGlow = useRef<Mesh | null>(null)
   const lastInteractionUpdate = useRef(0)
   const lastZoneId = useRef<string | null>(null)
@@ -81,12 +84,23 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
 
     const movement = input.pointerLocked ? cameraRelativeDirection(input.keys, cameraYaw.current) : { x: 0, z: 0 }
     const velocity = player.linvel()
-    player.setLinvel({ x: movement.x * 4.1, y: velocity.y, z: movement.z * 4.1 }, true)
+    player.setLinvel({
+      x: movement.x * GAMEPLAY_PACING.storyWalkSpeed,
+      y: velocity.y,
+      z: movement.z * GAMEPLAY_PACING.storyWalkSpeed,
+    }, true)
     if (playerVisual.current && Math.hypot(movement.x, movement.z) > 0.05) {
       const wantedYaw = Math.atan2(-movement.x, -movement.z)
       const angleDelta = Math.atan2(Math.sin(wantedYaw - playerVisual.current.rotation.y), Math.cos(wantedYaw - playerVisual.current.rotation.y))
-      playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * 12)
+      playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * GAMEPLAY_PACING.characterTurnSpeed)
     }
+    const walking = Math.hypot(movement.x, movement.z) > 0.05
+    const stride = walking ? Math.sin(performance.now() * 0.007) * 0.34 : 0
+    if (leftLeg.current) leftLeg.current.rotation.x += (stride - leftLeg.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
+    if (rightLeg.current) rightLeg.current.rotation.x += (-stride - rightLeg.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
+    if (leftArm.current) leftArm.current.rotation.x += (-stride * 0.45 - leftArm.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
+    if (rightArm.current) rightArm.current.rotation.x += (stride * 0.45 - rightArm.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
+    if (playerVisual.current) playerVisual.current.position.y = -0.92 + (walking ? Math.max(0, Math.sin(performance.now() * 0.014)) * 0.025 : 0)
 
     if (performance.now() - lastInteractionUpdate.current >= 120) {
       lastInteractionUpdate.current = performance.now()
@@ -133,7 +147,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
       playerPosition.y + 1.2 + Math.sin(pitch) * distance,
       playerPosition.z + Math.cos(cameraYaw.current) * Math.cos(pitch) * distance,
     )
-    camera.position.lerp(cameraPosition, 1 - Math.exp(-8 * delta))
+    camera.position.lerp(cameraPosition, 1 - Math.exp(-GAMEPLAY_PACING.cameraFollowSpeed * delta))
     camera.lookAt(cameraTarget)
   })
 
@@ -158,6 +172,8 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
           visualRef={playerVisual}
           leftArmRef={leftArm}
           rightArmRef={rightArm}
+          leftLegRef={leftLeg}
+          rightLegRef={rightLeg}
           dodgeGlowRef={dodgeGlow}
           spawnPosition={[0, 0.98, 2.2]}
         />

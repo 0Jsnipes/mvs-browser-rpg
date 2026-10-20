@@ -9,6 +9,8 @@ interface CharacterModelProps {
   character: CharacterModelId
   leftArmRef?: RefObject<Object3D | null>
   rightArmRef?: RefObject<Object3D | null>
+  leftLegRef?: RefObject<Object3D | null>
+  rightLegRef?: RefObject<Object3D | null>
   chestMaterialRef?: RefObject<MeshStandardMaterial | null>
 }
 
@@ -36,10 +38,14 @@ function bindCombatHooks(
   character: CharacterModelId,
   leftArmRef?: RefObject<Object3D | null>,
   rightArmRef?: RefObject<Object3D | null>,
+  leftLegRef?: RefObject<Object3D | null>,
+  rightLegRef?: RefObject<Object3D | null>,
   chestMaterialRef?: RefObject<MeshStandardMaterial | null>,
 ) {
   const leftArm = model.getObjectByName('arm_L')
   const rightArm = model.getObjectByName('arm_R')
+  const leftLeg = model.getObjectByName('leg_L')
+  const rightLeg = model.getObjectByName('leg_R')
   let chest = model.getObjectByName(character === 'dalki' ? 'dalki_torso' : character === 'cadet' || character === 'vampire' ? 'combatant_torso' : 'dummy_chest')
   if (!(chest instanceof Mesh) && character === 'dalki') {
     let largestVolume = 0
@@ -56,6 +62,8 @@ function bindCombatHooks(
   }
   if (leftArmRef) leftArmRef.current = leftArm instanceof Object3D ? leftArm : null
   if (rightArmRef) rightArmRef.current = rightArm instanceof Object3D ? rightArm : null
+  if (leftLegRef) leftLegRef.current = leftLeg instanceof Object3D ? leftLeg : null
+  if (rightLegRef) rightLegRef.current = rightLeg instanceof Object3D ? rightLeg : null
   let resolvedChestMaterial: MeshStandardMaterial | null = null
   if (chestMaterialRef && chest instanceof Mesh) {
     const chestMaterial = Array.isArray(chest.material) ? chest.material[0] : chest.material
@@ -65,11 +73,13 @@ function bindCombatHooks(
   return () => {
     if (leftArmRef && leftArmRef.current === leftArm) leftArmRef.current = null
     if (rightArmRef && rightArmRef.current === rightArm) rightArmRef.current = null
+    if (leftLegRef && leftLegRef.current === leftLeg) leftLegRef.current = null
+    if (rightLegRef && rightLegRef.current === rightLeg) rightLegRef.current = null
     if (chestMaterialRef && chestMaterialRef.current === resolvedChestMaterial) chestMaterialRef.current = null
   }
 }
 
-function ProceduralCharacterModel({ character, leftArmRef, rightArmRef, chestMaterialRef }: CharacterModelProps) {
+function ProceduralCharacterModel({ character, leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef }: CharacterModelProps) {
   const { scene } = useGLTF('/assets/characters.glb')
   const model = useMemo(() => {
     const source = getModelRoot(scene, `model_${character}`)
@@ -78,13 +88,13 @@ function ProceduralCharacterModel({ character, leftArmRef, rightArmRef, chestMat
 
   useLayoutEffect(() => {
     if (!model) return
-    return bindCombatHooks(model, character, leftArmRef, rightArmRef, chestMaterialRef)
-  }, [character, chestMaterialRef, leftArmRef, model, rightArmRef])
+    return bindCombatHooks(model, character, leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef)
+  }, [character, chestMaterialRef, leftArmRef, leftLegRef, model, rightArmRef, rightLegRef])
 
   return model ? <primitive object={model} /> : null
 }
 
-function MeshyDalkiModel({ leftArmRef, rightArmRef, chestMaterialRef }: CharacterModelProps) {
+function MeshyDalkiModel({ leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef }: CharacterModelProps) {
   const { scene } = useGLTF('/assets/dalki.glb')
   const model = useMemo(() => {
     const clone = cloneMeshes(scene)
@@ -98,8 +108,8 @@ function MeshyDalkiModel({ leftArmRef, rightArmRef, chestMaterialRef }: Characte
   }, [scene])
 
   useLayoutEffect(() => {
-    return bindCombatHooks(model, 'dalki', leftArmRef, rightArmRef, chestMaterialRef)
-  }, [chestMaterialRef, leftArmRef, model, rightArmRef])
+    return bindCombatHooks(model, 'dalki', leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef)
+  }, [chestMaterialRef, leftArmRef, leftLegRef, model, rightArmRef, rightLegRef])
 
   return <primitive object={model} />
 }
