@@ -1,4 +1,15 @@
-import type { StoryChapterDefinition, StoryEvent, StoryEventResult, StoryMissionProgress, StoryProgress } from './types'
+import type { StoryChapterDefinition, StoryEvent, StoryEventResult, StoryMissionDefinition, StoryMissionProgress, StoryProgress } from './types'
+
+export function getActiveStoryMission(chapter: StoryChapterDefinition, progress: StoryProgress): StoryMissionDefinition | null {
+  return chapter.missions.find((mission) => mission.id === progress.missionId) ?? null
+}
+
+export function getActiveStoryObjective(chapter: StoryChapterDefinition, progress: StoryProgress) {
+  const mission = getActiveStoryMission(chapter, progress)
+  if (!mission) return null
+  const missionProgress = progress.missions[mission.id]
+  return missionProgress?.status === 'active' ? mission.objectives[missionProgress.objectiveIndex] ?? null : null
+}
 
 export function createStoryProgress(chapter: StoryChapterDefinition): StoryProgress {
   const firstMissionId = chapter.missions[0]?.id ?? null

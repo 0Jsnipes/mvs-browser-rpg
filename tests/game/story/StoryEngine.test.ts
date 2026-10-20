@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyStoryEvent, createStoryProgress } from '../../../src/game/story/StoryEngine'
 import type { StoryChapterDefinition } from '../../../src/game/story/types'
+import { openingChapter } from '../../../src/content/story/openingChapter'
 
 const chapter: StoryChapterDefinition = {
   id: 'test-chapter',
@@ -51,5 +52,53 @@ describe('story progression', () => {
     const completed = applyStoryEvent(chapter, inspected.progress, { kind: 'interact', targetId: 'guide' })
     expect(completed.chapterComplete).toBe(true)
     expect(completed.progress.missions.second.status).toBe('completed')
+  })
+
+  it('plays the verified opening sequence through the assessment announcement and awards the water quest once', () => {
+    let progress = createStoryProgress(openingChapter)
+    let xpAwarded = 0
+    const play = (kind: 'interact' | 'enterZone' | 'dialogueChoice' | 'cutsceneCompleted', targetId: string) => {
+      const result = applyStoryEvent(openingChapter, progress, { kind, targetId })
+      progress = result.progress
+      xpAwarded += result.xpAwarded
+      return result
+    }
+
+    play('enterZone', 'hallway-incident')
+    play('cutsceneCompleted', 'hallway-confrontation')
+    play('interact', 'inherited-book')
+    play('cutsceneCompleted', 'book-awakening')
+    play('cutsceneCompleted', 'system-awakening')
+    expect(play('interact', 'water-bottles').xpAwarded).toBe(5)
+    play('dialogueChoice', 'depart-with-griff')
+    play('enterZone', 'sunlight-zone')
+    play('cutsceneCompleted', 'sunlight-effect')
+    play('interact', 'bus-door')
+    play('cutsceneCompleted', 'bus-transit')
+    const ending = play('cutsceneCompleted', 'academy-arrival')
+
+    expect(ending.chapterComplete).toBe(true)
+    expect(progress.flags).toContain('assessment-announced')
+    expect(xpAwarded).toBe(5)
+    expect(ending.progress.missions['academy-arrival'].status).toBe('completed')
+  })
+
+  it('returns a story combat mission to its next mission when its configured encounter completes', () => {
+    const combatChapter: StoryChapterDefinition = {
+      id: 'combat-transition-fixture',
+      title: 'Combat transition fixture',
+      missions: [
+        {
+          id: 'encounter', title: 'Encounter', summary: '', locationId: 'combat-arena', activity: 'combat',
+          objectives: [{ id: 'win', description: 'Complete the encounter', event: { kind: 'combatCompleted', targetId: 'fixture-encounter' } }],
+          nextMissionId: 'return-to-story',
+        },
+        { id: 'return-to-story', title: 'Continue', summary: '', locationId: 'story-scene', objectives: [{ id: 'continue', description: '', event: { kind: 'interact', targetId: 'continue' } }] },
+      ],
+    }
+    const initial = createStoryProgress(combatChapter)
+    const completed = applyStoryEvent(combatChapter, initial, { kind: 'combatCompleted', targetId: 'fixture-encounter' })
+    expect(completed.progress.missionId).toBe('return-to-story')
+    expect(completed.progress.missions.encounter.status).toBe('completed')
   })
 })

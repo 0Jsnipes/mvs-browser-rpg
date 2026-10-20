@@ -56,6 +56,7 @@ export const openingChapter: StoryChapterDefinition = {
       summary: 'The sunlight effect appears as Quinn steps outside.',
       locationId: 'apartment-exterior',
       objectives: [
+        { id: 'step-into-sunlight', description: 'Step outside into the sunlight', event: { kind: 'enterZone', targetId: 'sunlight-zone' } },
         { id: 'sunlight-effect', description: 'Read the sunlight notification', event: { kind: 'cutsceneCompleted', targetId: 'sunlight-effect' }, checkpointId: 'sunlight-discovered', flags: ['sunlight-discovered'] },
         { id: 'reach-bus', description: 'Board the waiting bus', event: { kind: 'interact', targetId: 'bus-door' } },
       ],
@@ -77,8 +78,7 @@ export const openingChapter: StoryChapterDefinition = {
       summary: 'Quinn arrives, receives a student wrist device, and hears that testing will begin.',
       locationId: 'academy',
       objectives: [
-        { id: 'academy-briefing', description: 'Take in the academy arrival briefing', event: { kind: 'cutsceneCompleted', targetId: 'academy-arrival' }, checkpointId: 'academy-briefing' },
-        { id: 'assessment-line', description: 'Move to the assessment formation', event: { kind: 'enterZone', targetId: 'assessment-formation' }, checkpointId: 'assessment-ready', flags: ['assessment-announced'] },
+        { id: 'academy-briefing', description: 'Hear that the students’ levels will be tested', event: { kind: 'cutsceneCompleted', targetId: 'academy-arrival' }, checkpointId: 'assessment-announced', flags: ['assessment-announced'] },
       ],
     },
   ],

@@ -8,12 +8,19 @@ import {
 import { Canvas } from '@react-three/fiber'
 import { GameHud } from './components/hud/GameHud'
 import { DialoguePanel, VampireSystem } from './components/hud/VampireSystem'
+import { StoryCutscenePanel } from './components/hud/StoryCutscenePanel'
 import {
   instructorActiveQuestDialogue,
   instructorCompleteDialogue,
   instructorDialogue,
   instructorPostQuestDialogue,
 } from './content/dialogue/instructor'
+import { openingStoryDialogues } from './content/dialogue/sergeantGriff'
+import { openingChapter } from './content/story/openingChapter'
+import { openingCutscenes } from './content/story/openingCutscenes'
+import { openingInteractions } from './content/story/openingInteractions'
+import { resolveStoryDialogueChoice } from './game/dialogue/storyDialogue'
+import { getActiveStoryObjective } from './game/story/StoryEngine'
 import { GameWorld } from './game/core/GameWorld'
 import { createGameInput, type GameInputState } from './game/core/input'
 import type { AttackInput } from './game/combat/types'
@@ -80,7 +87,20 @@ function App() {
         return
       }
       if (store.activeOverlay) return
-      if (event.code === 'KeyE' && !event.repeat && store.pointerLocked && store.instructorInRange) {
+      if (event.code === 'KeyE' && !event.repeat && store.pointerLocked && !store.developerArena && store.nearbyStoryInteraction) {
+        event.preventDefault()
+        const interaction = openingInteractions.find((item) => item.id === store.nearbyStoryInteraction?.id)
+        const graph = interaction?.dialogueId ? openingStoryDialogues[interaction.dialogueId] : undefined
+        if (interaction?.kind === 'dialogue' && graph) {
+          store.setStoryDialogue({ graphId: graph.id, nodeId: graph.startNodeId })
+          store.setActiveOverlay('dialogue')
+        } else {
+          useProgressStore.getState().dispatchStoryEvent({ kind: 'interact', targetId: store.nearbyStoryInteraction.id })
+        }
+        if (document.pointerLockElement === canvas) document.exitPointerLock()
+        return
+      }
+      if (event.code === 'KeyE' && !event.repeat && store.pointerLocked && store.developerArena && store.instructorInRange) {
         event.preventDefault()
         store.setActiveOverlay('dialogue')
         if (document.pointerLockElement === canvas) document.exitPointerLock()
@@ -154,7 +174,20 @@ function App() {
 
   const activeOverlay = useGameStore((state) => state.activeOverlay)
   const setActiveOverlay = useGameStore((state) => state.setActiveOverlay)
+  const developerArena = useGameStore((state) => state.developerArena)
+  const activeStoryDialogue = useGameStore((state) => state.activeStoryDialogue)
+  const setStoryDialogue = useGameStore((state) => state.setStoryDialogue)
   const progress = useProgressStore((state) => state.developerArena.quests)
+  const story = useProgressStore((state) => state.story)
+  const storyObjective = getActiveStoryObjective(openingChapter, story)
+  const requestedCutsceneId = storyObjective?.event.kind === 'cutsceneCompleted' ? storyObjective.event.targetId : null
+
+  useEffect(() => {
+    if (developerArena || activeOverlay !== null || !requestedCutsceneId) return
+    const cutscene = openingCutscenes.find((item) => item.id === requestedCutsceneId)
+    if (!cutscene) return
+    setActiveOverlay('cutscene')
+  }, [activeOverlay, developerArena, requestedCutsceneId, setActiveOverlay, story.chapterId, story.missionId, story.missions])
 
   const instructorDialogueState = progress['academy-training-review']?.status === 'completed'
     ? instructorCompleteDialogue
@@ -174,13 +207,42 @@ function App() {
     setActiveOverlay(null)
   }
 
+  const storyDialogueGraph = activeStoryDialogue ? openingStoryDialogues[activeStoryDialogue.graphId] : undefined
+  const storyDialogueNode = storyDialogueGraph?.nodes[activeStoryDialogue?.nodeId ?? ''] ?? null
+  const storyDialogue = storyDialogueNode ? {
+    id: `${storyDialogueGraph?.id ?? 'story-dialogue'}-${storyDialogueNode.id}`,
+    speaker: storyDialogueNode.speaker,
+    portraitLabel: storyDialogueNode.portraitLabel,
+    text: storyDialogueNode.text,
+    choices: storyDialogueNode.choices.map((choice) => ({ id: choice.id, label: choice.label, action: 'close' as const })),
+  } : null
+
+  const handleStoryDialogueChoice = (choiceId: string) => {
+    const current = useGameStore.getState().activeStoryDialogue
+    const graph = current ? openingStoryDialogues[current.graphId] : undefined
+    if (!current || !graph) return
+    const result = resolveStoryDialogueChoice(graph, current.nodeId, choiceId)
+    if (result.event) useProgressStore.getState().dispatchStoryEvent(result.event)
+    if (result.closed || result.nodeId === null) {
+      setStoryDialogue(null)
+      setActiveOverlay(null)
+    } else {
+      setStoryDialogue({ graphId: current.graphId, nodeId: result.nodeId })
+    }
+  }
+
+  const completeCutscene = () => {
+    if (requestedCutsceneId) useProgressStore.getState().dispatchStoryEvent({ kind: 'cutsceneCompleted', targetId: requestedCutsceneId })
+    setActiveOverlay(null)
+  }
+
   return (
     <main
       className="game-shell"
       ref={shellRef}
       onPointerDown={activateFromSurface}
       onClick={activateFromSurface}
-      aria-label="MVS Academy Training Yard"
+      aria-label={developerArena ? 'MVS Developer Combat Arena' : 'MVS Story Mode'}
     >
       <Canvas
         className="game-canvas"
@@ -202,12 +264,22 @@ function App() {
         onResetPlayer={() => { inputRef.current.resetPlayerQueued = true }}
       />
       {activeOverlay === 'system' && <VampireSystem onClose={() => setActiveOverlay(null)} />}
-      {activeOverlay === 'dialogue' && (
+      {activeOverlay === 'dialogue' && developerArena && (
         <DialoguePanel
           dialogue={instructorDialogueState}
           onChoice={handleDialogueChoice}
           onClose={() => setActiveOverlay(null)}
         />
+      )}
+      {activeOverlay === 'dialogue' && !developerArena && storyDialogue && (
+        <DialoguePanel
+          dialogue={storyDialogue}
+          onChoice={(choice) => handleStoryDialogueChoice(choice.id)}
+          onClose={() => { setStoryDialogue(null); setActiveOverlay(null) }}
+        />
+      )}
+      {activeOverlay === 'cutscene' && requestedCutsceneId && (
+        <StoryCutscenePanel key={requestedCutsceneId} cutscene={openingCutscenes.find((item) => item.id === requestedCutsceneId)!} onComplete={completeCutscene} />
       )}
     </main>
   )

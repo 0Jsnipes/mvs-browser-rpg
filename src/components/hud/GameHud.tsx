@@ -2,6 +2,9 @@ import type { CSSProperties } from 'react'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
+import { openingChapter } from '../../content/story/openingChapter'
+import { getActiveStoryMission } from '../../game/story/StoryEngine'
+import { StoryHud } from './StoryHud'
 import './GameHud.css'
 
 function Meter({
@@ -53,6 +56,9 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
   const instructorInRange = useGameStore((state) => state.instructorInRange)
   const activeOverlay = useGameStore((state) => state.activeOverlay)
   const level = useProgressStore((state) => state.level)
+  const story = useProgressStore((state) => state.story)
+  const storyMission = getActiveStoryMission(openingChapter, story)
+  const storyCombat = !developerArena && storyMission?.activity === 'combat'
   const questStates = useProgressStore((state) => state.developerArena.quests)
   const trackedQuest = academyTrainingQuests.find((quest) => questStates[quest.id]?.status === 'active')
     ?? academyTrainingQuests.find((quest) => quest.prerequisites?.length && questStates[quest.id]?.status === 'available')
@@ -71,6 +77,8 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
           ? 'RECOVERING'
           : 'SPARRING'
 
+  if (!developerArena && !storyCombat) return <StoryHud onActivate={onActivate} onOpenSystem={onOpenSystem} />
+
   return (
     <div className={`hud ${pointerLocked ? 'hud-locked' : ''}`}>
       <header className="hud-header">
@@ -81,7 +89,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
             <p className="academy-name">THE ACADEMY</p>
           </div>
         </div>
-        <div className="instance-tag"><span className="live-dot" /> SOLO INSTANCE <i /> TRAINING YARD</div>
+        <div className="instance-tag"><span className="live-dot" /> SOLO INSTANCE <i /> {storyCombat ? 'STORY COMBAT' : 'DEVELOPER ARENA'}</div>
         <button className="system-open" data-ui type="button" onClick={onOpenSystem}>VAMPIRE SYSTEM <kbd>TAB</kbd></button>
       </header>
 
@@ -109,7 +117,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
         </aside>
       )}
 
-      {instructorInRange && !activeOverlay && pointerLocked && (
+      {developerArena && instructorInRange && !activeOverlay && pointerLocked && (
         <div className="interact-hint"><kbd>E</kbd><span>SPEAK WITH INSTRUCTOR VALE</span></div>
       )}
 
@@ -179,8 +187,8 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
           <div className="focus-card">
             <div className="focus-crest">M</div>
             <p className="eyebrow">MVS // COMBAT FIELD TEST</p>
-            <h2>ENTER THE YARD</h2>
-            <p className="focus-copy">A quiet place to learn what your hands can do.</p>
+            <h2>{storyCombat ? 'ENTER COMBAT' : 'ENTER THE YARD'}</h2>
+            <p className="focus-copy">{storyCombat ? storyMission?.title : 'A separate arena for combat testing.'}</p>
             <button className="focus-enter" data-ui type="button" onClick={onActivate}>
               <kbd>CLICK</kbd><span>TO TAKE CONTROL</span>
             </button>
@@ -191,7 +199,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
 
       <footer className="hud-footer">
         <span>MVS PROTOTYPE // BUILD 0.1.0</span>
-        <span>ACADEMY GROUNDS <i>•</i> EAST QUADRANT</span>
+        <span>{storyCombat ? storyMission?.title.toUpperCase() : 'DEVELOPER ARENA'}</span>
         <button className="developer-toggle" data-ui type="button" onClick={() => useGameStore.getState().setDeveloperArena(!developerArena)}>
           {developerArena ? 'CLOSE LAB' : 'DEV LAB'} <kbd>~</kbd>
         </button>

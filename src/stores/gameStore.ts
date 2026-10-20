@@ -2,7 +2,12 @@ import { create } from 'zustand'
 import type { CombatSnapshot } from '../game/combat/types'
 
 export type EnemyIntent = 'idle' | 'windup' | 'active' | 'recovery'
-export type ActiveOverlay = 'system' | 'dialogue' | null
+export type ActiveOverlay = 'system' | 'dialogue' | 'cutscene' | null
+
+export interface ActiveStoryDialogue {
+  graphId: string
+  nodeId: string
+}
 
 interface GameHudState {
   playerHealth: number
@@ -23,6 +28,8 @@ interface GameHudState {
   statusMessage: string
   activeOverlay: ActiveOverlay
   instructorInRange: boolean
+  nearbyStoryInteraction: { id: string; label: string } | null
+  activeStoryDialogue: ActiveStoryDialogue | null
   setCombat: (snapshot: CombatSnapshot) => void
   setEnemyIntent: (intent: EnemyIntent) => void
   setPointerLocked: (locked: boolean) => void
@@ -30,6 +37,8 @@ interface GameHudState {
   setStatusMessage: (message: string) => void
   setActiveOverlay: (overlay: ActiveOverlay) => void
   setInstructorInRange: (inRange: boolean) => void
+  setNearbyStoryInteraction: (interaction: { id: string; label: string } | null) => void
+  setStoryDialogue: (dialogue: ActiveStoryDialogue | null) => void
 }
 
 export const useGameStore = create<GameHudState>((set) => ({
@@ -51,6 +60,8 @@ export const useGameStore = create<GameHudState>((set) => ({
   statusMessage: '',
   activeOverlay: null,
   instructorInRange: false,
+  nearbyStoryInteraction: null,
+  activeStoryDialogue: null,
   setCombat: (snapshot) => set((state) => {
     const next = {
       playerHealth: snapshot.playerHealth,
@@ -71,8 +82,18 @@ export const useGameStore = create<GameHudState>((set) => ({
   }),
   setEnemyIntent: (enemyIntent) => set((state) => state.enemyIntent === enemyIntent ? state : { enemyIntent }),
   setPointerLocked: (pointerLocked) => set((state) => state.pointerLocked === pointerLocked ? state : { pointerLocked }),
-  setDeveloperArena: (developerArena) => set((state) => state.developerArena === developerArena ? state : { developerArena }),
+  setDeveloperArena: (developerArena) => set((state) => state.developerArena === developerArena
+    ? state
+    : { developerArena, instructorInRange: false, nearbyStoryInteraction: null, activeStoryDialogue: null, activeOverlay: null }),
   setStatusMessage: (statusMessage) => set((state) => state.statusMessage === statusMessage ? state : { statusMessage }),
   setActiveOverlay: (activeOverlay) => set((state) => state.activeOverlay === activeOverlay ? state : { activeOverlay }),
   setInstructorInRange: (instructorInRange) => set((state) => state.instructorInRange === instructorInRange ? state : { instructorInRange }),
+  setNearbyStoryInteraction: (nearbyStoryInteraction) => set((state) => {
+    if (state.nearbyStoryInteraction?.id === nearbyStoryInteraction?.id
+      && state.nearbyStoryInteraction?.label === nearbyStoryInteraction?.label) return state
+    return { nearbyStoryInteraction }
+  }),
+  setStoryDialogue: (activeStoryDialogue) => set((state) => state.activeStoryDialogue === activeStoryDialogue
+    ? state
+    : { activeStoryDialogue }),
 }))

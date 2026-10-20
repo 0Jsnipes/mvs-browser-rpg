@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { academyTrainingQuests } from '../content/quests/academyTraining'
 import { openingChapter } from '../content/story/openingChapter'
-import { grantExperience, createInitialProfile } from '../game/progression/progression'
+import { grantExperience, createInitialProfile, unlockAvailableAbilities } from '../game/progression/progression'
 import type { ProgressProfile } from '../game/progression/types'
 import { acceptQuest, applyQuestEvent } from '../game/quests/QuestEngine'
 import type { QuestEvent } from '../game/quests/types'
@@ -57,10 +57,10 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
     const current = get()
     const result = applyQuestEvent(academyTrainingQuests, current.developerArena.quests, event)
     if (result.states === current.developerArena.quests) return
-    const updated = grantExperience({
+    const updated = unlockAvailableAbilities(grantExperience({
       ...current,
       developerArena: { ...current.developerArena, quests: result.states },
-    }, result.xpAwarded)
+    }, result.xpAwarded))
     const saved = persist(updated)
     const preserveUnsupportedSave = current.saveStatus === 'unsupported'
     set({
@@ -79,7 +79,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
     const current = get()
     const result = applyStoryEvent(openingChapter, current.story, event)
     if (!result.advancedObjective) return
-    const updated = grantExperience({ ...current, story: result.progress }, result.xpAwarded)
+    const updated = unlockAvailableAbilities(grantExperience({ ...current, story: result.progress }, result.xpAwarded))
     const saved = persist(updated)
     const preserveUnsupportedSave = current.saveStatus === 'unsupported'
     set({

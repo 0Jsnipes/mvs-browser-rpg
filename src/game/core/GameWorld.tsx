@@ -15,6 +15,9 @@ import { CombatEngine } from '../combat/CombatEngine'
 import { cameraRelativeDirection } from './controls'
 import type { GameInputState } from './input'
 import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
+import { StoryWorld } from './StoryWorld'
+import { openingChapter } from '../../content/story/openingChapter'
+import { getActiveStoryMission } from '../story/StoryEngine'
 
 interface GameWorldProps {
   inputRef: RefObject<GameInputState>
@@ -23,6 +26,16 @@ interface GameWorldProps {
 type EnemyPhase = 'idle' | 'windup' | 'active' | 'recovery'
 
 export function GameWorld({ inputRef }: GameWorldProps) {
+  const developerArena = useGameStore((state) => state.developerArena)
+  const story = useProgressStore((state) => state.story)
+  const activeStoryMission = getActiveStoryMission(openingChapter, story)
+  const storyCombat = !developerArena && activeStoryMission?.activity === 'combat'
+  return developerArena || storyCombat
+    ? <DeveloperArenaWorld inputRef={inputRef} storyEncounter={storyCombat} />
+    : <StoryWorld inputRef={inputRef} />
+}
+
+function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { storyEncounter: boolean }) {
   const playerBody = useRef<RapierRigidBody | null>(null)
   const enemyBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
@@ -191,10 +204,16 @@ export function GameWorld({ inputRef }: GameWorldProps) {
     const afterPlayerHit = combat.getSnapshot(now)
     if (afterPlayerHit.enemyActionState === 'dead') {
       if (!enemyDisabled.current) {
-        useProgressStore.getState().dispatchQuestEvent({
-          kind: 'defeatEnemy',
-          targetId: trainingDummy.id,
-        })
+        if (storyEncounter) {
+          const state = useProgressStore.getState()
+          const mission = getActiveStoryMission(openingChapter, state.story)
+          const objective = mission && state.story.missions[mission.id]
+            ? mission.objectives[state.story.missions[mission.id].objectiveIndex]
+            : undefined
+          if (objective?.event.kind === 'combatCompleted') useProgressStore.getState().dispatchStoryEvent(objective.event)
+        } else {
+          useProgressStore.getState().dispatchQuestEvent({ kind: 'defeatEnemy', targetId: trainingDummy.id })
+        }
         enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
         enemy.setEnabled(false)
         enemyDisabled.current = true
@@ -364,7 +383,7 @@ export function GameWorld({ inputRef }: GameWorldProps) {
             telegraphRef={enemyTelegraph}
             chestMaterialRef={enemyChestMaterial}
           />
-          <Instructor />
+          {!storyEncounter && <Instructor />}
         </Physics>
       </Suspense>
     </>

@@ -19,6 +19,7 @@ export interface StoryMissionDefinition {
   title: string
   summary: string
   locationId: string
+  activity?: 'exploration' | 'combat'
   objectives: StoryObjectiveDefinition[]
   nextMissionId?: string
 }

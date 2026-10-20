@@ -6,6 +6,7 @@ export interface AbilityUnlockDefinition {
   requiredLevel: number
   requiredQuestIds: string[]
   requiredChapterId: string
+  requiredMissionIds?: string[]
 }
 
 // These are future placeholders only. The approved chapter outline must supply their requirements.
@@ -35,8 +36,10 @@ export function canUnlockAbility(
   level: number,
   chapterId: string,
   completedQuestIds: string[],
+  completedMissionIds: string[] = [],
 ): boolean {
   return level >= ability.requiredLevel
     && chapterId === ability.requiredChapterId
     && ability.requiredQuestIds.every((questId) => completedQuestIds.includes(questId))
+    && (ability.requiredMissionIds ?? []).every((missionId) => completedMissionIds.includes(missionId))
 }

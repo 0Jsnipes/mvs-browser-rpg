@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
+import { openingChapter } from '../../content/story/openingChapter'
 import { futureAbilityUnlocks } from '../../content/abilities/unlocks'
+import { canUnlockAbility } from '../../content/abilities/unlocks'
 import type { DialogueChoiceDefinition, DialogueDefinition } from '../../game/dialogue/types'
 import { experienceIntoLevel, XP_PER_LEVEL } from '../../game/progression/progression'
+import { getActiveStoryMission } from '../../game/story/StoryEngine'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import './VampireSystem.css'
@@ -14,6 +17,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
   const level = useProgressStore((state) => state.level)
   const xp = useProgressStore((state) => state.xp)
   const attributes = useProgressStore((state) => state.attributes)
+  const story = useProgressStore((state) => state.story)
   const resetProgress = useProgressStore((state) => state.resetProgress)
   const saveStatus = useProgressStore((state) => state.saveStatus)
   const recoveryMessage = useProgressStore((state) => state.recoveryMessage)
@@ -22,6 +26,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
   const stamina = useGameStore((state) => state.playerStamina)
   const maxStamina = useGameStore((state) => state.playerMaxStamina)
   const xpPercent = (experienceIntoLevel(xp) / XP_PER_LEVEL) * 100
+  const currentMission = getActiveStoryMission(openingChapter, story)
 
   return (
     <div className="system-backdrop" data-ui data-ui-modal>
@@ -51,14 +56,14 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
       <div className="system-content">
         {section === 'Status' && (
           <div className="status-view">
-            <div className="identity-block"><span className="identity-mark">Q</span><div><small>CHARACTER // INITIATE</small><h3>Quinn</h3><p>Academy Training Prototype</p></div><b className="system-level">LV <i>{String(level).padStart(2, '0')}</i></b></div>
+            <div className="identity-block"><span className="identity-mark">Q</span><div><small>CHARACTER // INITIATE</small><h3>Quinn</h3><p>{currentMission?.title ?? openingChapter.title}</p></div><b className="system-level">LV <i>{String(level).padStart(2, '0')}</i></b></div>
             <div className="system-bars">
               <SystemMeter label="HEALTH" value={health} max={maxHealth} />
               <SystemMeter label="STAMINA" value={stamina} max={maxStamina} />
               <div className="system-meter"><div className="system-meter-label"><span>EXPERIENCE</span><span>{experienceIntoLevel(xp)} / {XP_PER_LEVEL} · {xp} TOTAL</span></div><div className="system-meter-track"><i style={{ width: xpPercent + '%' }} /></div></div>
             </div>
             <div className="attributes-block"><div className="system-subhead"><span>CHARACTER ATTRIBUTES</span><small>PROTOTYPE VALUES</small></div><div className="attribute-grid">{Object.entries(attributes).map(([key, value]) => <div key={key}><span>{key.toUpperCase()}</span><b>{value}</b></div>)}</div></div>
-            <div className="canon-note">This training yard is a non-canon prototype. Character growth and chapter placement remain subject to the approved MVS outline.</div>
+            <div className="canon-note">The story chapter follows the opening events of My Vampire System. The training yard remains a separate developer arena.</div>
             {recoveryMessage && <div className="canon-note">{recoveryMessage}</div>}
             <button className="reset-progress" type="button" onClick={() => { if (window.confirm('Start a new game and reset saved progress?')) resetProgress() }}>NEW GAME / RESET PROGRESS</button>
           </div>
@@ -80,8 +85,20 @@ function SystemMeter({ label, value, max }: { label: string; value: number; max:
 
 function QuestList() {
   const quests = useProgressStore((state) => state.developerArena.quests)
+  const story = useProgressStore((state) => state.story)
+  const activeMission = getActiveStoryMission(openingChapter, story)
   return <div className="quest-list">
-    <div className="system-subhead"><span>ACADEMY // PROTOTYPE</span><small>NON-CANON EXERCISES</small></div>
+    <div className="system-subhead"><span>STORY // {openingChapter.title.toUpperCase()}</span><small>CHAPTER PROGRESS</small></div>
+    {openingChapter.missions.map((mission) => {
+      const progress = story.missions[mission.id]
+      const objective = mission.objectives[Math.min(progress.objectiveIndex, mission.objectives.length - 1)]
+      return <article className={'quest-entry quest-' + progress.status} key={mission.id}>
+        <div className="quest-entry-heading"><h3>{mission.title}</h3><span>{progress.status === 'active' ? 'ACTIVE' : progress.status.toUpperCase()}</span></div>
+        <p>{mission.summary}</p>
+        <div className="quest-objective"><b>{progress.status === 'completed' ? '✓' : String(Math.min(progress.objectiveIndex + 1, mission.objectives.length)).padStart(2, '0')}</b>{progress.status === 'completed' ? 'Mission complete' : progress.status === 'locked' ? 'Complete the previous mission' : objective?.description}</div>
+      </article>
+    })}
+    <div className="system-subhead"><span>DEVELOPER ARENA</span><small>SEPARATE PROTOTYPE QUESTS</small></div>
     {academyTrainingQuests.map((definition) => {
       const progress = quests[definition.id]
       const objective = definition.objectives[Math.min(progress.objectiveIndex, definition.objectives.length - 1)]
@@ -92,19 +109,27 @@ function QuestList() {
         <small>REWARD // {definition.rewardXp} XP {definition.prototypeOnly ? '· PROTOTYPE' : ''}</small>
       </article>
     })}
-    <p className="quest-chronology-note">Story chapters and quest chronology will be connected after the canonical outline is approved.</p>
+    <p className="quest-chronology-note">{activeMission ? `Current story location: ${activeMission.locationId.replaceAll('-', ' ')}.` : 'The opening chapter is complete.'} Arena quest rewards remain independent of story objectives.</p>
   </div>
 }
 
 function SkillsList() {
   const unlockedSkillIds = useProgressStore((state) => state.unlockedSkillIds)
+  const level = useProgressStore((state) => state.level)
+  const story = useProgressStore((state) => state.story)
+  const quests = useProgressStore((state) => state.developerArena.quests)
+  const completedQuestIds = Object.entries(quests).filter(([, progress]) => progress.status === 'completed').map(([id]) => id)
+  const completedMissionIds = Object.entries(story.missions).filter(([, progress]) => progress.status === 'completed').map(([id]) => id)
   return <div className="skill-list">
-    <div className="system-subhead"><span>SUPERNATURAL DISCIPLINES</span><small>LOCKED UNTIL STORY REQUIREMENTS</small></div>
-    {futureAbilityUnlocks.map((ability) => <article className="skill-entry" key={ability.id}>
+    <div className="system-subhead"><span>SUPERNATURAL DISCIPLINES</span><small>STORY-GATED</small></div>
+    {futureAbilityUnlocks.map((ability) => {
+      const eligible = canUnlockAbility(ability, level, story.chapterId, completedQuestIds, completedMissionIds)
+      const unlocked = unlockedSkillIds.includes(ability.id) || eligible
+      return <article className="skill-entry" key={ability.id}>
       <span className={'skill-rune rune-' + ability.discipline}>{ability.discipline === 'blood' ? 'B' : 'S'}</span>
-      <div><h3>{ability.name} <small>{unlockedSkillIds.includes(ability.id) ? 'UNLOCKED' : 'LOCKED'}</small></h3><p>{ability.description}</p><span>Requires level {ability.requiredLevel}, {ability.requiredQuestIds[0]}, and approved chapter placement.</span></div>
-    </article>)}
-    <p className="quest-chronology-note">No blood or shadow abilities are available in this early training prototype.</p>
+      <div><h3>{ability.name} <small>{unlocked ? 'UNLOCKED' : 'LOCKED'}</small></h3><p>{ability.description}</p><span>Story unlock conditions are not defined for this opening chapter.</span></div>
+    </article>})}
+    <p className="quest-chronology-note">No supernatural ability unlock is assigned to chapters 1–3; the early system screen shows skills as locked.</p>
   </div>
 }
 
