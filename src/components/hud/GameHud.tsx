@@ -1,5 +1,10 @@
 import type { CSSProperties } from 'react'
 import { useGameStore } from '../../stores/gameStore'
+import { useProgressStore } from '../../stores/progressStore'
+import { academyTrainingQuests } from '../../content/quests/academyTraining'
+import { getStoryChapter } from '../../content/story/chapters'
+import { getActiveStoryMission } from '../../game/story/StoryEngine'
+import { StoryHud } from './StoryHud'
 import './GameHud.css'
 
 function Meter({
@@ -26,11 +31,12 @@ function Meter({
 
 interface GameHudProps {
   onActivate: () => void
+  onOpenSystem: () => void
   onResetEnemy: () => void
   onResetPlayer: () => void
 }
 
-export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProps) {
+export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer }: GameHudProps) {
   const pointerLocked = useGameStore((state) => state.pointerLocked)
   const playerHealth = useGameStore((state) => state.playerHealth)
   const playerMaxHealth = useGameStore((state) => state.playerMaxHealth)
@@ -47,6 +53,20 @@ export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProp
   const dodgeRemainingMs = useGameStore((state) => state.dodgeRemainingMs)
   const developerArena = useGameStore((state) => state.developerArena)
   const statusMessage = useGameStore((state) => state.statusMessage)
+  const instructorInRange = useGameStore((state) => state.instructorInRange)
+  const activeOverlay = useGameStore((state) => state.activeOverlay)
+  const level = useProgressStore((state) => state.level)
+  const story = useProgressStore((state) => state.story)
+  const chapter = getStoryChapter(story.chapterId)
+  const storyMission = chapter ? getActiveStoryMission(chapter, story) : null
+  const storyCombat = !developerArena && storyMission?.activity === 'combat'
+  const questStates = useProgressStore((state) => state.developerArena.quests)
+  const trackedQuest = academyTrainingQuests.find((quest) => questStates[quest.id]?.status === 'active')
+    ?? academyTrainingQuests.find((quest) => quest.prerequisites?.length && questStates[quest.id]?.status === 'available')
+  const trackedProgress = trackedQuest ? questStates[trackedQuest.id] : null
+  const trackedObjective = trackedQuest && trackedProgress
+    ? trackedQuest.objectives[trackedProgress.objectiveIndex]
+    : null
 
   const dummyLabel = enemyActionState === 'dead'
     ? 'DEFEATED'
@@ -58,6 +78,8 @@ export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProp
           ? 'RECOVERING'
           : 'SPARRING'
 
+  if (!developerArena && !storyCombat) return <StoryHud onActivate={onActivate} onOpenSystem={onOpenSystem} />
+
   return (
     <div className={`hud ${pointerLocked ? 'hud-locked' : ''}`}>
       <header className="hud-header">
@@ -68,7 +90,8 @@ export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProp
             <p className="academy-name">THE ACADEMY</p>
           </div>
         </div>
-        <div className="instance-tag"><span className="live-dot" /> SOLO INSTANCE <i /> TRAINING YARD</div>
+        <div className="instance-tag"><span className="live-dot" /> SOLO INSTANCE <i /> {storyCombat ? 'STORY COMBAT' : 'DEVELOPER ARENA'}</div>
+        <button className="system-open" data-ui type="button" onClick={onOpenSystem}>VAMPIRE SYSTEM <kbd>TAB</kbd></button>
       </header>
 
       <section className="enemy-card" aria-label="Enemy status">
@@ -87,6 +110,18 @@ export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProp
         </button>
       </section>
 
+      {trackedQuest && trackedObjective && (
+        <aside className="quest-tracker" aria-label="Tracked quest">
+          <div><span>{trackedProgress?.status === 'active' ? 'ACTIVE OBJECTIVE' : 'NEXT OBJECTIVE'}</span><b>PROTOTYPE</b></div>
+          <h3>{trackedQuest.title}</h3>
+          <p>{trackedObjective.description}</p>
+        </aside>
+      )}
+
+      {developerArena && instructorInRange && !activeOverlay && pointerLocked && (
+        <div className="interact-hint"><kbd>E</kbd><span>SPEAK WITH INSTRUCTOR VALE</span></div>
+      )}
+
       <div className="reticle" aria-hidden="true"><i /><i /><i /><i /><span /></div>
       <div className="focus-note" aria-hidden="true">
         <span className="focus-line" />
@@ -101,7 +136,7 @@ export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProp
             <p className="eyebrow">TRAINEE // INITIATE</p>
             <h2>THE UNBOUND</h2>
           </div>
-          <div className="level-stamp"><span>LVL</span><b>01</b></div>
+          <div className="level-stamp"><span>LVL</span><b>{String(level).padStart(2, '0')}</b></div>
         </div>
         <Meter label="VITALITY" value={playerHealth} max={playerMaxHealth} tone="health" />
         <Meter label="STAMINA" value={playerStamina} max={playerMaxStamina} tone="stamina" />
@@ -153,8 +188,8 @@ export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProp
           <div className="focus-card">
             <div className="focus-crest">M</div>
             <p className="eyebrow">MVS // COMBAT FIELD TEST</p>
-            <h2>ENTER THE YARD</h2>
-            <p className="focus-copy">A quiet place to learn what your hands can do.</p>
+            <h2>{storyCombat ? 'ENTER COMBAT' : 'ENTER THE YARD'}</h2>
+            <p className="focus-copy">{storyCombat ? storyMission?.title : 'A separate arena for combat testing.'}</p>
             <button className="focus-enter" data-ui type="button" onClick={onActivate}>
               <kbd>CLICK</kbd><span>TO TAKE CONTROL</span>
             </button>
@@ -165,7 +200,7 @@ export function GameHud({ onActivate, onResetEnemy, onResetPlayer }: GameHudProp
 
       <footer className="hud-footer">
         <span>MVS PROTOTYPE // BUILD 0.1.0</span>
-        <span>ACADEMY GROUNDS <i>•</i> EAST QUADRANT</span>
+        <span>{storyCombat ? storyMission?.title.toUpperCase() : 'DEVELOPER ARENA'}</span>
         <button className="developer-toggle" data-ui type="button" onClick={() => useGameStore.getState().setDeveloperArena(!developerArena)}>
           {developerArena ? 'CLOSE LAB' : 'DEV LAB'} <kbd>~</kbd>
         </button>

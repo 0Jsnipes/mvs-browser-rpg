@@ -46,6 +46,9 @@
   border-bottom: 1px solid rgba(242, 232, 208, .17);
   background: linear-gradient(180deg, rgba(24, 27, 25, .61), rgba(24, 27, 25, .22));
 }
+.system-open { pointer-events: auto; padding: 7px 9px; border: 1px solid rgba(209, 180, 120, .38); color: rgba(238, 233, 220, .76); background: rgba(25, 27, 25, .5); cursor: pointer; font: 8px Consolas, 'Courier New', monospace; letter-spacing: .09em; }
+.system-open:hover { border-color: var(--gold); color: var(--gold); }
+.system-open kbd { margin-left: 7px; color: var(--gold); font: 8px Consolas, 'Courier New', monospace; }
 
 .academy-mark { display: flex; align-items: center; gap: 12px; }
 .academy-mark-icon { width: 34px; height: 39px; position: relative; display: grid; place-items: center; clip-path: polygon(50% 0, 94% 17%, 87% 75%, 50% 100%, 13% 75%, 6% 17%); background: rgba(210, 180, 121, .84); }
@@ -68,6 +71,13 @@
   box-shadow: 0 16px 36px rgba(18, 20, 17, .14);
   backdrop-filter: blur(7px);
 }
+.quest-tracker { position: absolute; z-index: 3; top: 263px; right: 34px; width: 286px; padding: 11px 13px; border: 1px solid rgba(209, 180, 120, .26); color: var(--paper); background: rgba(25, 27, 25, .76); }
+.quest-tracker > div { display: flex; justify-content: space-between; color: var(--gold); font: 7px Consolas, 'Courier New', monospace; letter-spacing: .11em; }
+.quest-tracker > div b { color: rgba(238, 233, 220, .45); font-weight: 400; }
+.quest-tracker h3 { margin: 8px 0 4px; font: 12px Georgia, serif; letter-spacing: .04em; }
+.quest-tracker p { margin: 0; color: rgba(238, 233, 220, .63); font: 9px/1.45 'Segoe UI', sans-serif; }
+.interact-hint { position: absolute; z-index: 4; left: 50%; bottom: 124px; display: flex; align-items: center; gap: 9px; padding: 7px 10px; border: 1px solid rgba(209, 180, 120, .42); color: rgba(238, 233, 220, .88); background: rgba(22, 24, 22, .82); font: 8px Consolas, 'Courier New', monospace; letter-spacing: .1em; transform: translateX(-50%); white-space: nowrap; }
+.interact-hint kbd { padding: 3px 6px; border: 1px solid var(--gold); color: var(--gold); font: 9px Consolas, 'Courier New', monospace; }
 .card-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 17px; }
 .card-heading h1 { margin: 4px 0 0; color: var(--paper); font: 700 12px/1.2 'Segoe UI', sans-serif; letter-spacing: .105em; }
 .enemy-state { padding: 5px 7px; border: 1px solid rgba(211, 183, 128, .35); color: #e2c889; font: 500 8px Consolas, 'Courier New', monospace; letter-spacing: .1em; white-space: nowrap; }
