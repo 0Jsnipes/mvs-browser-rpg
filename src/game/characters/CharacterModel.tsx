@@ -1,12 +1,34 @@
 import { useGLTF } from '@react-three/drei'
-import { useLayoutEffect, useMemo, type RefObject } from 'react'
-import { Box3, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import { useFrame } from '@react-three/fiber'
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import {
+  AnimationMixer,
+  Box3,
+  LoopOnce,
+  LoopRepeat,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  Vector3,
+  type AnimationAction,
+  type Material,
+} from 'three'
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
+import {
+  characterAssetRegistry,
+  getAppearanceOverrides,
+  type CharacterAnimationState,
+  type CharacterMaterialOverride,
+  type CharacterModelId,
+} from './characterRegistry'
 import { getModelRoot } from './modelScene'
 
-export type CharacterModelId = 'quinn' | 'griff' | 'instructor' | 'dummy' | 'cadet' | 'vampire' | 'dalki'
+export type { CharacterModelId } from './characterRegistry'
 
 interface CharacterModelProps {
   character: CharacterModelId
+  appearance?: string
+  animationStateRef?: RefObject<CharacterAnimationState>
   leftArmRef?: RefObject<Object3D | null>
   rightArmRef?: RefObject<Object3D | null>
   leftLegRef?: RefObject<Object3D | null>
@@ -14,23 +36,40 @@ interface CharacterModelProps {
   chestMaterialRef?: RefObject<MeshStandardMaterial | null>
 }
 
-export function CharacterModel(props: CharacterModelProps) {
-  return props.character === 'dalki'
-    ? <MeshyDalkiModel {...props} />
-    : <ProceduralCharacterModel {...props} />
-}
-
-function cloneMeshes(scene: Object3D): Object3D {
-  const clone = scene.clone(true)
+function cloneModel(source: Object3D, overrides: Record<string, CharacterMaterialOverride>): Object3D {
+  const clone = cloneSkeleton(source)
   clone.traverse((object) => {
     if (!(object instanceof Mesh)) return
     object.castShadow = true
     object.receiveShadow = true
     object.material = Array.isArray(object.material)
-      ? object.material.map((item) => item.clone())
-      : object.material.clone()
+      ? object.material.map((material) => cloneMaterial(material, overrides[object.name]))
+      : cloneMaterial(object.material, overrides[object.name])
   })
   return clone
+}
+
+function cloneMaterial(material: Material, override?: CharacterMaterialOverride) {
+  const clone = material.clone()
+  if (!override || !(clone instanceof MeshStandardMaterial)) return clone
+  if (override.color) clone.color.set(override.color)
+  if (override.roughness !== undefined) clone.roughness = override.roughness
+  if (override.metalness !== undefined) clone.metalness = override.metalness
+  if (override.emissive) clone.emissive.set(override.emissive)
+  if (override.emissiveIntensity !== undefined) clone.emissiveIntensity = override.emissiveIntensity
+  return clone
+}
+
+function disposeCloneMaterials(model: Object3D) {
+  const materials = new Set<Material>()
+  model.traverse((object) => {
+    if (!(object instanceof Mesh)) return
+    const assigned = Array.isArray(object.material) ? object.material : [object.material]
+    for (const material of assigned) {
+      materials.add(material)
+    }
+  })
+  materials.forEach((material) => material.dispose())
 }
 
 function bindCombatHooks(
@@ -79,39 +118,81 @@ function bindCombatHooks(
   }
 }
 
-function ProceduralCharacterModel({ character, leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef }: CharacterModelProps) {
-  const { scene } = useGLTF('/assets/characters.glb')
+function animationLoops(state: CharacterAnimationState) {
+  return state === 'idle' || state === 'walk' || state === 'run' || state === 'combatIdle' || state === 'npcIdle' || state === 'lookAtPlayer'
+}
+
+function RegisteredCharacterModel({ character, appearance = 'default', animationStateRef, leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef }: CharacterModelProps) {
+  const definition = characterAssetRegistry[character]
+  const { scene, animations } = useGLTF(definition.assetUrl)
+  const overrides = getAppearanceOverrides(character, appearance)
   const model = useMemo(() => {
-    const source = getModelRoot(scene, `model_${character}`)
-    return source ? cloneMeshes(source) : null
-  }, [character, scene])
+    const source = definition.rootNodeName
+      ? getModelRoot(scene, definition.rootNodeName)
+        ?? (definition.fallbackCharacter
+          ? getModelRoot(scene, characterAssetRegistry[definition.fallbackCharacter].rootNodeName ?? '')
+          : null)
+      : scene
+    if (!source) return null
+
+    const clone = cloneModel(source, overrides)
+    if (definition.normalizationHeight) {
+      const bounds = new Box3().setFromObject(clone)
+      const size = bounds.getSize(new Vector3())
+      const center = bounds.getCenter(new Vector3())
+      const scale = definition.normalizationHeight / Math.max(size.y, 0.001) * definition.scale
+      clone.scale.setScalar(scale)
+      clone.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
+    } else {
+      clone.scale.setScalar(definition.scale)
+    }
+    return clone
+  }, [definition, overrides, scene])
+  const mixer = useMemo(() => model ? new AnimationMixer(model) : null, [model])
+  const activeAction = useRef<{ clipName: string; action: AnimationAction } | null>(null)
+  const activeModel = useRef<Object3D | null>(null)
 
   useLayoutEffect(() => {
     if (!model) return
-    return bindCombatHooks(model, character, leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef)
-  }, [character, chestMaterialRef, leftArmRef, leftLegRef, model, rightArmRef, rightLegRef])
+    activeModel.current = model
+    const unbindCombatHooks = bindCombatHooks(model, character, leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef)
+    return () => {
+      unbindCombatHooks()
+      mixer?.stopAllAction()
+      if (mixer) mixer.uncacheRoot(model)
+      if (activeModel.current === model) activeModel.current = null
+      queueMicrotask(() => {
+        if (activeModel.current === model) return
+        activeAction.current = null
+        disposeCloneMaterials(model)
+      })
+    }
+  }, [character, chestMaterialRef, leftArmRef, leftLegRef, mixer, model, rightArmRef, rightLegRef])
 
-  return model ? <primitive object={model} /> : null
+  useFrame((_, delta) => {
+    if (!model || !mixer) return
+    const state = animationStateRef?.current ?? 'idle'
+    const clipName = definition.animationClips[state] ?? definition.animationClips.idle
+    const clip = clipName ? animations.find((item) => item.name === clipName) : undefined
+    if (clip && activeAction.current?.clipName !== clip.name) {
+      const nextAction = mixer.clipAction(clip)
+      nextAction.reset()
+      nextAction.setLoop(animationLoops(state) ? LoopRepeat : LoopOnce, animationLoops(state) ? Infinity : 1)
+      nextAction.clampWhenFinished = !animationLoops(state)
+      nextAction.fadeIn(0.16).play()
+      activeAction.current?.action.fadeOut(0.16)
+      activeAction.current = { clipName: clip.name, action: nextAction }
+    } else if (!clip && activeAction.current) {
+      activeAction.current.action.fadeOut(0.16)
+      activeAction.current = null
+    }
+    mixer.update(delta)
+  })
+
+  if (!model) return null
+  return <group rotation-y={definition.facingOffsetRadians}><primitive object={model} /></group>
 }
 
-function MeshyDalkiModel({ leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef }: CharacterModelProps) {
-  const { scene } = useGLTF('/assets/dalki.glb')
-  const model = useMemo(() => {
-    const clone = cloneMeshes(scene)
-    const bounds = new Box3().setFromObject(clone)
-    const size = bounds.getSize(new Vector3())
-    const center = bounds.getCenter(new Vector3())
-    const scale = 2.3 / Math.max(size.y, 0.001)
-    clone.scale.setScalar(scale)
-    clone.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale)
-    return clone
-  }, [scene])
-
-  useLayoutEffect(() => {
-    return bindCombatHooks(model, 'dalki', leftArmRef, rightArmRef, leftLegRef, rightLegRef, chestMaterialRef)
-  }, [chestMaterialRef, leftArmRef, leftLegRef, model, rightArmRef, rightLegRef])
-
-  return <primitive object={model} />
+export function CharacterModel(props: CharacterModelProps) {
+  return <RegisteredCharacterModel key={props.character} {...props} />
 }
-
-useGLTF.preload('/assets/characters.glb')

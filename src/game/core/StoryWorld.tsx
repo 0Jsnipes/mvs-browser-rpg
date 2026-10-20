@@ -8,6 +8,7 @@ import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
 import { shortestYawDelta, yawForDirection } from '../characters/orientation'
+import type { CharacterAnimationState } from '../characters/characterRegistry'
 import { getActiveStoryMission, getActiveStoryObjective, getStoryTimedObjectives } from '../story/StoryEngine'
 import { cameraRelativeDirection } from './controls'
 import { GAMEPLAY_PACING } from './pacing'
@@ -35,6 +36,7 @@ interface StoryWorldProps {
 export function StoryWorld({ inputRef }: StoryWorldProps) {
   const playerBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
+  const playerAnimationState = useRef<CharacterAnimationState>('idle')
   const leftArm = useRef<Object3D | null>(null)
   const rightArm = useRef<Object3D | null>(null)
   const leftLeg = useRef<Object3D | null>(null)
@@ -84,6 +86,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     input.mouseDeltaY = 0
 
     const movement = input.pointerLocked ? cameraRelativeDirection(input.keys, cameraYaw.current) : { x: 0, z: 0 }
+    playerAnimationState.current = Math.hypot(movement.x, movement.z) > 0.05 ? 'walk' : 'idle'
     const velocity = player.linvel()
     player.setLinvel({
       x: movement.x * GAMEPLAY_PACING.storyWalkSpeed,
@@ -159,7 +162,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     <ambientLight intensity={1.55} color="#d9dfd8" />
     <hemisphereLight args={['#e4ece6', '#59615b', 1.1]} />
     <directionalLight castShadow position={[-7, 12, 5]} intensity={2.5} color={sunlight} shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
-    <StoryEnvironment locationId={activeLocationId} activeTargetId={activeTarget?.id ?? null} />
+    <StoryEnvironment locationId={activeLocationId} activeTargetId={activeTarget?.id ?? null} playerBodyRef={playerBody} />
     <Suspense fallback={null}>
       <Physics gravity={[0, -9.81, 0]} colliders={false} paused={simulationPaused}>
         <RigidBody type="fixed" colliders={false}>
@@ -177,6 +180,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
           leftLegRef={leftLeg}
           rightLegRef={rightLeg}
           dodgeGlowRef={dodgeGlow}
+          animationStateRef={playerAnimationState}
           spawnPosition={[0, 0.98, 2.2]}
         />
       </Physics>

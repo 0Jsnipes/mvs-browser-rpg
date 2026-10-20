@@ -12,6 +12,8 @@ import { TrainingDummy } from '../characters/TrainingDummy'
 import { Instructor } from '../characters/Instructor'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
 import { forwardFromYaw, NEUTRAL_CHARACTER_BODY_ROTATION, shortestYawDelta, yawForDirection, yawTowardPosition } from '../characters/orientation'
+import { resolveEnemyAnimationState, resolvePlayerAnimationState } from '../characters/animationState'
+import type { CharacterAnimationState } from '../characters/characterRegistry'
 import { CombatEngine } from '../combat/CombatEngine'
 import { cameraRelativeDirection } from './controls'
 import type { GameInputState } from './input'
@@ -72,6 +74,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const rightArm = useRef<Object3D | null>(null)
   const leftLeg = useRef<Object3D | null>(null)
   const rightLeg = useRef<Object3D | null>(null)
+  const playerAnimationState = useRef<CharacterAnimationState>('idle')
+  const enemyAnimationState = useRef<CharacterAnimationState>('combatIdle')
+  const wasGrounded = useRef(true)
   const dodgeGlow = useRef<Mesh | null>(null)
   const enemyTelegraph = useRef<Mesh | null>(null)
   const enemyChestMaterial = useRef<MeshStandardMaterial | null>(null)
@@ -171,16 +176,29 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     }
 
     const snapshot = combat.getSnapshot(now)
+    const groundedBeforeJump = playerPosition.y <= 1.04 && player.linvel().y <= 0.25
     if (input.jumpQueued) {
       input.jumpQueued = false
       const velocity = player.linvel()
-      const grounded = playerPosition.y <= 1.04 && velocity.y <= 0.25
-      if (grounded && snapshot.playerActionState !== 'dead') {
+      if (groundedBeforeJump && snapshot.playerActionState !== 'dead') {
         player.setLinvel({ x: velocity.x, y: 6.2, z: velocity.z }, true)
       }
     }
 
     const grounded = playerPosition.y <= 1.04 && player.linvel().y <= 0.25
+    const landing = grounded && !wasGrounded.current
+    wasGrounded.current = grounded
+    playerAnimationState.current = resolvePlayerAnimationState({
+      actionState: snapshot.playerActionState,
+      attackId: snapshot.currentAttackId,
+      dodgeActive: snapshot.dodgeActive,
+      dodgeReady: snapshot.dodgeReady,
+      grounded,
+      landing,
+      verticalVelocity: player.linvel().y,
+      moving: Math.hypot(movement.x, movement.z) > 0.05,
+      combatEngaged: input.pointerLocked,
+    })
     const dodgeDirection = snapshot.dodgeDirection
     const movementDirection = snapshot.dodgeActive ? dodgeDirection : movement
     const movementSpeed = snapshot.dodgeActive ? GAMEPLAY_PACING.dodgeSpeed : GAMEPLAY_PACING.combatWalkSpeed
@@ -387,6 +405,13 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       lastMessageUntil.current = now + 850
     }
 
+    const enemySnapshot = combat.getSnapshot(now)
+    enemyAnimationState.current = resolveEnemyAnimationState(
+      enemySnapshot.enemyActionState,
+      enemyBrain.current.phase,
+      enemyDisabled.current,
+    )
+
     cameraTarget.set(playerPosition.x, playerPosition.y + 0.36, playerPosition.z)
     const cameraDistance = storyEncounter ? 5.2 : 7.2
     const pitch = cameraPitch.current
@@ -440,6 +465,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
           leftLegRef={leftLeg}
           rightLegRef={rightLeg}
             dodgeGlowRef={dodgeGlow}
+            animationStateRef={playerAnimationState}
             spawnPosition={[0, 0.98, playerSpawnZ]}
           />
           <TrainingDummy
@@ -447,6 +473,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
             visualRef={enemyVisual}
             telegraphRef={enemyTelegraph}
             chestMaterialRef={enemyChestMaterial}
+            animationStateRef={enemyAnimationState}
             modelId={storyOpponent.modelId}
           />
           {!storyEncounter && <Instructor visualRef={instructorVisual} />}

@@ -1,6 +1,8 @@
 import { DoubleSide } from 'three'
+import type { RefObject } from 'react'
+import type { RapierRigidBody } from '@react-three/rapier'
 import { storyInteractions } from '../../content/story/interactions'
-import { CharacterModel } from '../characters/CharacterModel'
+import { StoryActor } from '../characters/StoryActor'
 
 function Floor({ color = '#c6c4b8' }: { color?: string }) {
   return <mesh receiveShadow position={[0, -0.22, 0]}><boxGeometry args={[20, 0.44, 16]} /><meshStandardMaterial color={color} roughness={0.92} side={DoubleSide} /></mesh>
@@ -184,7 +186,11 @@ function DalkiFront() {
   </group>
 }
 
-export function StoryEnvironment({ locationId, activeTargetId }: { locationId: string; activeTargetId: string | null }) {
+export function StoryEnvironment({ locationId, activeTargetId, playerBodyRef }: {
+  locationId: string
+  activeTargetId: string | null
+  playerBodyRef?: RefObject<RapierRigidBody | null>
+}) {
   const activeTarget = storyInteractions.find((interaction) => interaction.locationId === locationId && interaction.id === activeTargetId)
   const visibleCharacters = storyInteractions.filter((interaction) => interaction.locationId === locationId && interaction.characterId)
   return <>
@@ -200,9 +206,14 @@ export function StoryEnvironment({ locationId, activeTargetId }: { locationId: s
     {locationId === 'vampire-hall' && <VampireHall />}
     {locationId === 'war-room' && <WarRoom />}
     {locationId === 'dalki-front' && <DalkiFront />}
-    {visibleCharacters.map((interaction) => <group key={interaction.id} position={interaction.position}>
-      <CharacterModel character={interaction.characterId!} />
-    </group>)}
+    {visibleCharacters.map((interaction) => <StoryActor
+      key={interaction.id}
+      character={interaction.characterId!}
+      position={interaction.position}
+      isInteractionTarget={activeTargetId === interaction.id}
+      interactionRange={interaction.radius}
+      playerBodyRef={playerBodyRef}
+    />)}
     {activeTarget && <mesh position={[activeTarget.position[0], 0.018, activeTarget.position[2]]} rotation={[-Math.PI / 2, 0, 0]}>
       <ringGeometry args={[activeTarget.radius * 0.72, activeTarget.radius * 0.82, 32]} />
       <meshBasicMaterial color={activeTarget.kind === 'zone' ? '#d7c994' : '#a5d8cc'} transparent opacity={0.74} />
