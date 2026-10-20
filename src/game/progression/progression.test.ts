@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { futureAbilityUnlocks, canUnlockAbility } from '../../content/abilities/unlocks'
+import { storyAbilityUnlocks, canUnlockAbility } from '../../content/abilities/unlocks'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
 import { createInitialProfile, grantExperience, levelForExperience, unlockAvailableAbilities } from './progression'
 
@@ -10,9 +10,31 @@ describe('progression', () => {
     expect(levelForExperience(0)).toBe(1)
   })
 
-  it('keeps future blood and shadow skills locked behind canonical requirements', () => {
-    expect(canUnlockAbility(futureAbilityUnlocks[0], 99, 'academy-prototype', ['canonical-blood-discipline-unlock'])).toBe(false)
+  it('keeps prototype abilities locked until their story flag and level requirements are met', () => {
+    expect(canUnlockAbility(storyAbilityUnlocks[0], 99, 'planet-caladi', [], [], [])).toBe(false)
+    expect(canUnlockAbility(storyAbilityUnlocks[0], 2, 'return-and-warning', [], [], ['first-invasion-held'])).toBe(true)
     expect(createInitialProfile(academyTrainingQuests).unlockedSkillIds).toEqual([])
+  })
+
+  it('persists story-flag unlocks after the campaign moves into a later chapter', () => {
+    const profile = { ...createInitialProfile(academyTrainingQuests), level: 2, xp: 100 }
+    const afterInvasion = {
+      ...profile,
+      story: { ...profile.story, chapterId: 'return-and-warning', flags: ['first-invasion-held'] },
+    }
+    expect(unlockAvailableAbilities(afterInvasion).unlockedSkillIds).toEqual(['blood-swipe'])
+
+    const afterFirstWarEngagement = {
+      ...profile,
+      level: 3,
+      xp: 200,
+      story: {
+        ...profile.story,
+        chapterId: 'dalki-war',
+        flags: ['first-invasion-held', 'first-war-engagement-held'],
+      },
+    }
+    expect(unlockAvailableAbilities(afterFirstWarEngagement).unlockedSkillIds).toEqual(['blood-swipe', 'shadow-step'])
   })
 
   it('requires the configured story mission before a story-gated ability can unlock', () => {

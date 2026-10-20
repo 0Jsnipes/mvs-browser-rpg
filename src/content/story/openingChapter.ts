@@ -6,6 +6,7 @@ export const openingChapter: StoryChapterDefinition = {
   id: 'opening-chapter',
   title: 'The First Day',
   sourceNotes: ['My Vampire System chapters 1–3: Just an Old Book, Daily Quest, Military School'],
+  nextChapterId: 'academy-assessment',
   missions: [
     {
       id: 'school-corridor',

@@ -1,7 +1,7 @@
-import { Physics } from '@react-three/rapier'
+import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useMemo, useRef, type RefObject } from 'react'
-import { Color, Vector3, type Group, type Mesh, type MeshStandardMaterial } from 'three'
+import { Color, Vector3, type Group, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { trainingDummy } from '../../content/characters/trainingDummy'
 import { academyInstructor } from '../../content/characters/instructor'
@@ -17,7 +17,9 @@ import type { GameInputState } from './input'
 import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
 import { StoryWorld } from './StoryWorld'
 import { getStoryChapter } from '../../content/story/chapters'
-import { getActiveStoryMission } from '../story/StoryEngine'
+import { getActiveStoryMission, getActiveStoryObjective } from '../story/StoryEngine'
+import { StoryEnvironment } from '../world/StoryEnvironment'
+import type { StoryCombatEncounterDefinition } from '../story/types'
 
 interface GameWorldProps {
   inputRef: RefObject<GameInputState>
@@ -25,31 +27,60 @@ interface GameWorldProps {
 
 type EnemyPhase = 'idle' | 'windup' | 'active' | 'recovery'
 
+function StoryCombatBounds() {
+  return <RigidBody type="fixed" colliders={false}>
+    <CuboidCollider args={[10, 0.22, 8]} position={[0, -0.24, 0]} />
+    <CuboidCollider args={[0.2, 2.4, 8]} position={[-10, 2, 0]} />
+    <CuboidCollider args={[0.2, 2.4, 8]} position={[10, 2, 0]} />
+    <CuboidCollider args={[10, 2.4, 0.2]} position={[0, 2, -8]} />
+    <CuboidCollider args={[10, 2.4, 0.2]} position={[0, 2, 8]} />
+  </RigidBody>
+}
+
 export function GameWorld({ inputRef }: GameWorldProps) {
   const developerArena = useGameStore((state) => state.developerArena)
   const story = useProgressStore((state) => state.story)
   const chapter = getStoryChapter(story.chapterId)
   const activeStoryMission = chapter ? getActiveStoryMission(chapter, story) : null
-  const storyCombat = !developerArena && activeStoryMission?.activity === 'combat'
+  const activeStoryObjective = chapter ? getActiveStoryObjective(chapter, story) : null
+  const storyCombat = !developerArena && activeStoryMission?.activity === 'combat' && activeStoryObjective?.event.kind === 'combatCompleted'
+  const storyOpponent = storyCombat ? activeStoryMission?.combatEncounter ?? trainingDummy : trainingDummy
   return developerArena || storyCombat
-    ? <DeveloperArenaWorld inputRef={inputRef} storyEncounter={storyCombat} />
+    ? <DeveloperArenaWorld
+      key={storyCombat ? `${story.chapterId}:${activeStoryMission?.id}` : 'developer-arena'}
+      inputRef={inputRef}
+      storyEncounter={storyCombat}
+      storyLocationId={activeStoryMission?.locationId ?? 'academy'}
+      storyOpponent={storyOpponent}
+    />
     : <StoryWorld inputRef={inputRef} />
 }
 
-function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { storyEncounter: boolean }) {
+function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyOpponent }: GameWorldProps & {
+  storyEncounter: boolean
+  storyLocationId: string
+  storyOpponent: StoryCombatEncounterDefinition
+}) {
   const playerBody = useRef<RapierRigidBody | null>(null)
   const enemyBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
   const enemyVisual = useRef<Group | null>(null)
-  const leftArm = useRef<Group | null>(null)
-  const rightArm = useRef<Group | null>(null)
+  const leftArm = useRef<Object3D | null>(null)
+  const rightArm = useRef<Object3D | null>(null)
   const dodgeGlow = useRef<Mesh | null>(null)
   const enemyTelegraph = useRef<Mesh | null>(null)
   const enemyChestMaterial = useRef<MeshStandardMaterial | null>(null)
+  const trackedEnemyMaterial = useRef<MeshStandardMaterial | null>(null)
+  const enemyBaseColor = useRef(new Color('#a37b51'))
+  const enemyBaseEmissive = useRef(new Color('#000000'))
+  const enemyBaseEmissiveIntensity = useRef(0)
+  const enemyFlashColor = useMemo(() => new Color('#fff0be'), [])
+  const enemyFlashEmissive = useMemo(() => new Color('#803d19'), [])
   const combat = useMemo(
-    () => new CombatEngine(basicMeleeAttacks, { enemyMaxHealth: trainingDummy.maxHealth }),
-    [],
+    () => new CombatEngine(basicMeleeAttacks, { enemyMaxHealth: storyOpponent.maxHealth }),
+    [storyOpponent.maxHealth],
   )
+  const playerSpawnZ = storyEncounter ? 2.2 : 3.4
   const enemyBrain = useRef({ phase: 'idle' as EnemyPhase, phaseEndsAt: 0, nextAttackAt: 1500 })
   const enemyDisabled = useRef(false)
   const enemyHitUntil = useRef(0)
@@ -239,7 +270,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
       const toPlayerZ = playerPosition.z - enemyPosition.z
       const distance = Math.hypot(toPlayerX, toPlayerZ)
       const brain = enemyBrain.current
-      const desiredStopDistance = trainingDummy.meleeRange + 0.45
+      const desiredStopDistance = storyOpponent.meleeRange + 0.45
       if (enemyVisual.current && distance > 0.05) {
         enemyVisual.current.rotation.y = Math.atan2(-toPlayerX, -toPlayerZ)
       }
@@ -253,14 +284,14 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
 
       if (input.pointerLocked && brain.phase === 'idle' && distance <= desiredStopDistance && now >= brain.nextAttackAt) {
         brain.phase = 'windup'
-        brain.phaseEndsAt = now + trainingDummy.attackWindupMs
+        brain.phaseEndsAt = now + storyOpponent.attackWindupMs
         setEnemyIntent('windup')
       } else if (input.pointerLocked && brain.phase === 'windup' && now >= brain.phaseEndsAt) {
         brain.phase = 'active'
-        brain.phaseEndsAt = now + trainingDummy.attackActiveMs
+        brain.phaseEndsAt = now + storyOpponent.attackActiveMs
         setEnemyIntent('active')
-        if (distance <= trainingDummy.meleeRange + 0.45) {
-          const damage = combat.damagePlayer(trainingDummy.attackDamage, now)
+        if (distance <= storyOpponent.meleeRange + 0.45) {
+          const damage = combat.damagePlayer(storyOpponent.attackDamage, now)
           if (damage.applied) {
             playerHitUntil.current = now + 270
             useGameStore.getState().setStatusMessage(`YOU ARE HIT • ${damage.amount} DAMAGE`)
@@ -272,7 +303,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
         }
       } else if (input.pointerLocked && brain.phase === 'active' && now >= brain.phaseEndsAt) {
         brain.phase = 'recovery'
-        brain.phaseEndsAt = now + trainingDummy.attackRecoveryMs
+        brain.phaseEndsAt = now + storyOpponent.attackRecoveryMs
         setEnemyIntent('recovery')
       } else if (input.pointerLocked && brain.phase === 'recovery' && now >= brain.phaseEndsAt) {
         brain.phase = 'idle'
@@ -282,8 +313,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
 
       const enemyVelocity = enemy.linvel()
       const canPursue = input.pointerLocked && brain.phase === 'idle' && distance > desiredStopDistance
-      const pursuitX = canPursue && distance > 0 ? (toPlayerX / distance) * trainingDummy.pursuitSpeed : 0
-      const pursuitZ = canPursue && distance > 0 ? (toPlayerZ / distance) * trainingDummy.pursuitSpeed : 0
+      const pursuitX = canPursue && distance > 0 ? (toPlayerX / distance) * storyOpponent.pursuitSpeed : 0
+      const pursuitZ = canPursue && distance > 0 ? (toPlayerZ / distance) * storyOpponent.pursuitSpeed : 0
       enemy.setLinvel({ x: pursuitX, y: enemyVelocity.y, z: pursuitZ }, true)
 
       if (enemyTelegraph.current) {
@@ -293,10 +324,16 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
         enemyTelegraph.current.scale.setScalar(windingUp ? 1.15 + Math.sin(now * 0.018) * 0.12 : 1)
       }
       if (enemyChestMaterial.current) {
+        if (trackedEnemyMaterial.current !== enemyChestMaterial.current) {
+          trackedEnemyMaterial.current = enemyChestMaterial.current
+          enemyBaseColor.current.copy(enemyChestMaterial.current.color)
+          enemyBaseEmissive.current.copy(enemyChestMaterial.current.emissive)
+          enemyBaseEmissiveIntensity.current = enemyChestMaterial.current.emissiveIntensity
+        }
         const flash = now < enemyHitUntil.current
-        enemyChestMaterial.current.color.set(flash ? '#e8b778' : '#936542')
-        enemyChestMaterial.current.emissive.set(flash ? '#803d19' : '#000000')
-        enemyChestMaterial.current.emissiveIntensity = flash ? 0.85 : 0
+        enemyChestMaterial.current.color.copy(flash ? enemyFlashColor : enemyBaseColor.current)
+        enemyChestMaterial.current.emissive.copy(flash ? enemyFlashEmissive : enemyBaseEmissive.current)
+        enemyChestMaterial.current.emissiveIntensity = flash ? 0.85 : enemyBaseEmissiveIntensity.current
       }
       if (enemyVisual.current) {
         const pulse = now < enemyHitUntil.current ? 1 + Math.sin(now * 0.055) * 0.035 : 1
@@ -315,14 +352,14 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
       enemy.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true)
       enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
       if (enemyVisual.current) enemyVisual.current.rotation.set(0, 0, 0)
-      useGameStore.getState().setStatusMessage('TRAINING DUMMY RESET')
+      useGameStore.getState().setStatusMessage(storyEncounter ? `${storyOpponent.displayName.toUpperCase()} RESET` : 'TRAINING DUMMY RESET')
       lastMessageUntil.current = now + 850
     }
 
     if (input.resetPlayerQueued) {
       input.resetPlayerQueued = false
       combat.resetPlayer()
-      player.setTranslation({ x: 0, y: 0.98, z: 3.4 }, true)
+      player.setTranslation({ x: 0, y: 0.98, z: playerSpawnZ }, true)
       player.setLinvel({ x: 0, y: 0, z: 0 }, true)
       if (playerVisual.current) playerVisual.current.rotation.set(0, 0, 0)
       useGameStore.getState().setStatusMessage('TRAINEE RESTORED')
@@ -330,7 +367,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
     }
 
     cameraTarget.set(playerPosition.x, playerPosition.y + 0.36, playerPosition.z)
-    const cameraDistance = 7.2
+    const cameraDistance = storyEncounter ? 5.2 : 7.2
     const pitch = cameraPitch.current
     cameraPosition.set(
       playerPosition.x + Math.sin(cameraYaw.current) * Math.cos(pitch) * cameraDistance,
@@ -368,22 +405,26 @@ function DeveloperArenaWorld({ inputRef, storyEncounter }: GameWorldProps & { st
         shadow-camera-bottom={-16}
         shadow-bias={-0.0002}
       />
-      <AcademyYard />
+      {storyEncounter
+        ? <StoryEnvironment locationId={storyLocationId} activeTargetId={null} />
+        : <AcademyYard />}
       <Suspense fallback={null}>
         <Physics gravity={[0, -9.81, 0]} colliders={false} paused={simulationPaused}>
-          <AcademyYardColliders />
+          {storyEncounter ? <StoryCombatBounds /> : <AcademyYardColliders />}
           <PlayerCharacter
             bodyRef={playerBody}
             visualRef={playerVisual}
             leftArmRef={leftArm}
             rightArmRef={rightArm}
             dodgeGlowRef={dodgeGlow}
+            spawnPosition={[0, 0.98, playerSpawnZ]}
           />
           <TrainingDummy
             bodyRef={enemyBody}
             visualRef={enemyVisual}
             telegraphRef={enemyTelegraph}
             chestMaterialRef={enemyChestMaterial}
+            modelId={storyOpponent.modelId}
           />
           {!storyEncounter && <Instructor />}
         </Physics>

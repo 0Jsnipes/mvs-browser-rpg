@@ -1,6 +1,6 @@
 import type { QuestDefinition } from '../quests/types'
 import { createQuestStates } from '../quests/QuestEngine'
-import { canUnlockAbility, futureAbilityUnlocks, type AbilityUnlockDefinition } from '../../content/abilities/unlocks'
+import { canUnlockAbility, storyAbilityUnlocks, type AbilityUnlockDefinition } from '../../content/abilities/unlocks'
 import { openingChapter } from '../../content/story/openingChapter'
 import { createStoryProgress } from '../story/StoryEngine'
 import type { PlayerAttributes, ProgressProfile } from './types'
@@ -43,7 +43,7 @@ export function grantExperience(profile: ProgressProfile, amount: number): Progr
 
 export function unlockAvailableAbilities(
   profile: ProgressProfile,
-  definitions: AbilityUnlockDefinition[] = futureAbilityUnlocks,
+  definitions: AbilityUnlockDefinition[] = storyAbilityUnlocks,
 ): ProgressProfile {
   const completedQuestIds = Object.entries(profile.developerArena.quests)
     .filter(([, progress]) => progress.status === 'completed')
@@ -55,7 +55,7 @@ export function unlockAvailableAbilities(
       .map(([id]) => id),
   ])]
   const unlocked = definitions
-    .filter((ability) => canUnlockAbility(ability, profile.level, profile.story.chapterId, completedQuestIds, completedMissionIds))
+    .filter((ability) => canUnlockAbility(ability, profile.level, profile.story.chapterId, completedQuestIds, completedMissionIds, profile.story.flags))
     .map((ability) => ability.id)
   const unlockedSkillIds = [...new Set([...profile.unlockedSkillIds, ...unlocked])]
   return unlockedSkillIds.length === profile.unlockedSkillIds.length

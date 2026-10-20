@@ -5,29 +5,30 @@ export interface AbilityUnlockDefinition {
   description: string
   requiredLevel: number
   requiredQuestIds: string[]
-  requiredChapterId: string
+  requiredChapterId?: string
   requiredMissionIds?: string[]
+  requiredStoryFlags?: string[]
 }
 
-// These are future placeholders only. The approved chapter outline must supply their requirements.
-export const futureAbilityUnlocks: AbilityUnlockDefinition[] = [
+// These are prototype gates tied to campaign milestones, not claims about canon ability timing.
+export const storyAbilityUnlocks: AbilityUnlockDefinition[] = [
   {
     id: 'blood-swipe',
     name: 'Blood Swipe',
     discipline: 'blood',
-    description: 'A future blood discipline ability.',
-    requiredLevel: 5,
-    requiredQuestIds: ['canonical-blood-discipline-unlock'],
-    requiredChapterId: 'canonical-chapter-outline-pending',
+    description: 'Prototype blood skill; requires a held Dalki invasion front and Level 2.',
+    requiredLevel: 2,
+    requiredQuestIds: [],
+    requiredStoryFlags: ['first-invasion-held'],
   },
   {
     id: 'shadow-step',
     name: 'Shadow Step',
     discipline: 'shadow',
-    description: 'A future shadow discipline ability.',
-    requiredLevel: 8,
-    requiredQuestIds: ['canonical-shadow-discipline-unlock'],
-    requiredChapterId: 'canonical-chapter-outline-pending',
+    description: 'Prototype shadow skill; requires the first war engagement and Level 3.',
+    requiredLevel: 3,
+    requiredQuestIds: [],
+    requiredStoryFlags: ['first-war-engagement-held'],
   },
 ]
 
@@ -37,9 +38,11 @@ export function canUnlockAbility(
   chapterId: string,
   completedQuestIds: string[],
   completedMissionIds: string[] = [],
+  storyFlags: string[] = [],
 ): boolean {
   return level >= ability.requiredLevel
-    && chapterId === ability.requiredChapterId
+    && (!ability.requiredChapterId || chapterId === ability.requiredChapterId)
     && ability.requiredQuestIds.every((questId) => completedQuestIds.includes(questId))
     && (ability.requiredMissionIds ?? []).every((missionId) => completedMissionIds.includes(missionId))
+    && (ability.requiredStoryFlags ?? []).every((flag) => storyFlags.includes(flag))
 }

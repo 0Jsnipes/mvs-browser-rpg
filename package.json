@@ -9,6 +9,7 @@
     "test": "vitest run",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "assets:characters": "node scripts/generate-character-models.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

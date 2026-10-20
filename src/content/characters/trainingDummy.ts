@@ -1,6 +1,8 @@
 export const trainingDummy = {
   id: 'academy-sparring-construct',
   name: 'Sparring Construct',
+  displayName: 'Sparring Construct',
+  modelId: 'dummy',
   maxHealth: 120,
   pursuitSpeed: 1.45,
   meleeRange: 1.9,

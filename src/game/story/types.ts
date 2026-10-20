@@ -42,8 +42,22 @@ export interface StoryMissionDefinition {
   summary: string
   locationId: string
   activity?: 'exploration' | 'combat'
+  combatEncounter?: StoryCombatEncounterDefinition
   objectives: StoryObjectiveDefinition[]
   nextMissionId?: string
+}
+
+export interface StoryCombatEncounterDefinition {
+  id: string
+  displayName: string
+  modelId: 'dummy' | 'cadet' | 'vampire' | 'dalki'
+  maxHealth: number
+  pursuitSpeed: number
+  meleeRange: number
+  attackDamage: number
+  attackWindupMs: number
+  attackActiveMs: number
+  attackRecoveryMs: number
 }
 
 export interface StoryChapterDefinition {

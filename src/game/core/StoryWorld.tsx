@@ -1,7 +1,7 @@
 import { CuboidCollider, Physics, RigidBody, type RapierRigidBody } from '@react-three/rapier'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useMemo, useRef, type RefObject } from 'react'
-import { Color, Vector3, type Group, type Mesh } from 'three'
+import { Color, Vector3, type Group, type Mesh, type Object3D } from 'three'
 import { getStoryChapter, storyChapters } from '../../content/story/chapters'
 import { storyInteractions } from '../../content/story/interactions'
 import { useGameStore } from '../../stores/gameStore'
@@ -18,7 +18,7 @@ function resolveObjectiveInteraction(locationId: string | undefined, objective: 
   return storyInteractions.find((item) => {
     if (item.locationId !== locationId) return false
     if (objective.event.kind === 'interact') return item.kind === 'interact' && item.id === objective.event.targetId
-    if (objective.event.kind === 'dialogueChoice') return item.kind === 'dialogue'
+    if (objective.event.kind === 'dialogueChoice') return item.kind === 'dialogue' && item.eventTargetId === objective.event.targetId
     if (objective.event.kind === 'enterZone') return item.kind === 'zone' && item.id === objective.event.targetId
     return false
   })
@@ -33,8 +33,8 @@ interface StoryWorldProps {
 export function StoryWorld({ inputRef }: StoryWorldProps) {
   const playerBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
-  const leftArm = useRef<Group | null>(null)
-  const rightArm = useRef<Group | null>(null)
+  const leftArm = useRef<Object3D | null>(null)
+  const rightArm = useRef<Object3D | null>(null)
   const dodgeGlow = useRef<Mesh | null>(null)
   const lastInteractionUpdate = useRef(0)
   const lastZoneId = useRef<string | null>(null)
@@ -64,7 +64,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     if (missionKey !== activeMissionId.current) {
       activeMissionId.current = missionKey
       lastZoneId.current = null
-      player.setTranslation({ x: 0, y: 0.98, z: 3.4 }, true)
+      player.setTranslation({ x: 0, y: 0.98, z: 2.2 }, true)
       player.setLinvel({ x: 0, y: 0, z: 0 }, true)
       if (playerVisual.current) playerVisual.current.rotation.set(0, 0, 0)
       useGameStore.getState().setNearbyStoryInteraction(null)
@@ -124,7 +124,9 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     }
 
     cameraTarget.set(playerPosition.x, playerPosition.y + 0.36, playerPosition.z)
-    const distance = 7.2
+    // Story interiors are bounded at z ~= 8; keep the third-person camera
+    // inside those rooms when a mission resets the player at z = 2.2.
+    const distance = 5.2
     const pitch = cameraPitch.current
     cameraPosition.set(
       playerPosition.x + Math.sin(cameraYaw.current) * Math.cos(pitch) * distance,
@@ -157,6 +159,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
           leftArmRef={leftArm}
           rightArmRef={rightArm}
           dodgeGlowRef={dodgeGlow}
+          spawnPosition={[0, 0.98, 2.2]}
         />
       </Physics>
     </Suspense>

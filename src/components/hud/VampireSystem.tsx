@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
 import { getStoryChapter, storyChapters } from '../../content/story/chapters'
-import { futureAbilityUnlocks } from '../../content/abilities/unlocks'
+import { storyAbilityUnlocks } from '../../content/abilities/unlocks'
 import { canUnlockAbility } from '../../content/abilities/unlocks'
 import type { DialogueChoiceDefinition, DialogueDefinition } from '../../game/dialogue/types'
 import { experienceIntoLevel, XP_PER_LEVEL } from '../../game/progression/progression'
@@ -64,7 +64,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
               <div className="system-meter"><div className="system-meter-label"><span>EXPERIENCE</span><span>{experienceIntoLevel(xp)} / {XP_PER_LEVEL} · {xp} TOTAL</span></div><div className="system-meter-track"><i style={{ width: xpPercent + '%' }} /></div></div>
             </div>
             <div className="attributes-block"><div className="system-subhead"><span>CHARACTER ATTRIBUTES</span><small>PROTOTYPE VALUES</small></div><div className="attribute-grid">{Object.entries(attributes).map(([key, value]) => <div key={key}><span>{key.toUpperCase()}</span><b>{value}</b></div>)}</div></div>
-            <div className="canon-note">The story chapter follows the opening events of My Vampire System. The training yard remains a separate developer arena.</div>
+            <div className="canon-note">Story mode is a compressed game adaptation through the opening of the Dalki war. Original dialogue and combat bridges are labeled in chapter data; the training yard stays a separate developer arena.</div>
             {recoveryMessage && <div className="canon-note">{recoveryMessage}</div>}
             <button className="reset-progress" type="button" onClick={() => { if (window.confirm('Start a new game and reset saved progress?')) resetProgress() }}>NEW GAME / RESET PROGRESS</button>
           </div>
@@ -133,14 +133,20 @@ function SkillsList() {
   const completedMissionIds = [...new Set([...story.completedMissionIds, ...Object.entries(story.missions).filter(([, progress]) => progress.status === 'completed').map(([id]) => id)])]
   return <div className="skill-list">
     <div className="system-subhead"><span>SUPERNATURAL DISCIPLINES</span><small>STORY-GATED</small></div>
-    {futureAbilityUnlocks.map((ability) => {
-      const eligible = canUnlockAbility(ability, level, story.chapterId, completedQuestIds, completedMissionIds)
+    {storyAbilityUnlocks.map((ability) => {
+      const eligible = canUnlockAbility(ability, level, story.chapterId, completedQuestIds, completedMissionIds, story.flags)
       const unlocked = unlockedSkillIds.includes(ability.id) || eligible
+      const requirements = [
+        `Level ${ability.requiredLevel}`,
+        ...(ability.requiredQuestIds.length ? [`Quest: ${ability.requiredQuestIds.join(', ')}`] : []),
+        ...(ability.requiredMissionIds?.length ? [`Mission: ${ability.requiredMissionIds.join(', ')}`] : []),
+        ...(ability.requiredStoryFlags?.length ? [`Story: ${ability.requiredStoryFlags.map((flag) => flag.replaceAll('-', ' ')).join(', ')}`] : []),
+      ].join(' · ')
       return <article className="skill-entry" key={ability.id}>
       <span className={'skill-rune rune-' + ability.discipline}>{ability.discipline === 'blood' ? 'B' : 'S'}</span>
-      <div><h3>{ability.name} <small>{unlocked ? 'UNLOCKED' : 'LOCKED'}</small></h3><p>{ability.description}</p><span>Story unlock conditions are not defined for this opening chapter.</span></div>
+      <div><h3>{ability.name} <small>{unlocked ? 'UNLOCKED' : eligible ? 'AVAILABLE' : 'LOCKED'}</small></h3><p>{ability.description}</p><span>{unlocked ? 'Story progression requirement met.' : `Requires ${requirements}.`}</span></div>
     </article>})}
-    <p className="quest-chronology-note">No supernatural ability unlock is assigned to chapters 1–3; the early system screen shows skills as locked.</p>
+    <p className="quest-chronology-note">These are prototype story gates. Their labels persist across chapters; combat actions for these skills are not yet bound to player inputs.</p>
   </div>
 }
 
@@ -156,7 +162,7 @@ export function DialoguePanel({
   return <div className="dialogue-backdrop" data-ui data-ui-modal onClick={(event) => {
     if (event.target === event.currentTarget) onClose()
   }}><section className="dialogue-panel" role="dialog" aria-modal="true" aria-labelledby="dialogue-speaker" data-ui data-ui-modal>
-    <header><span className="dialogue-portrait">{dialogue.portraitLabel}</span><div><small>ACADEMY // PROTOTYPE</small><h2 id="dialogue-speaker">{dialogue.speaker}</h2></div><button type="button" onClick={onClose} aria-label="Close dialogue">×</button></header>
+    <header><span className="dialogue-portrait">{dialogue.portraitLabel}</span><div><small>STORY MODE // INTERACTION</small><h2 id="dialogue-speaker">{dialogue.speaker}</h2></div><button type="button" onClick={onClose} aria-label="Close dialogue">×</button></header>
     <p className="dialogue-text">{dialogue.text}</p>
     <div className="dialogue-choices">{dialogue.choices.map((choice, index) => <button type="button" key={choice.id} autoFocus={index === 0} onClick={() => onChoice(choice)}><kbd>{index + 1}</kbd>{choice.label}<span>↗</span></button>)}</div>
     <footer>CLICK OR ENTER TO CHOOSE · ESC TO CLOSE</footer>
