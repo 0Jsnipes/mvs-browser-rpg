@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { CombatSnapshot } from '../game/combat/types'
 
 export type EnemyIntent = 'idle' | 'windup' | 'active' | 'recovery'
+export type ActiveOverlay = 'system' | 'dialogue' | null
 
 interface GameHudState {
   playerHealth: number
@@ -20,11 +21,15 @@ interface GameHudState {
   pointerLocked: boolean
   developerArena: boolean
   statusMessage: string
+  activeOverlay: ActiveOverlay
+  instructorInRange: boolean
   setCombat: (snapshot: CombatSnapshot) => void
   setEnemyIntent: (intent: EnemyIntent) => void
   setPointerLocked: (locked: boolean) => void
   setDeveloperArena: (enabled: boolean) => void
   setStatusMessage: (message: string) => void
+  setActiveOverlay: (overlay: ActiveOverlay) => void
+  setInstructorInRange: (inRange: boolean) => void
 }
 
 export const useGameStore = create<GameHudState>((set) => ({
@@ -44,6 +49,8 @@ export const useGameStore = create<GameHudState>((set) => ({
   pointerLocked: false,
   developerArena: false,
   statusMessage: '',
+  activeOverlay: null,
+  instructorInRange: false,
   setCombat: (snapshot) => set((state) => {
     const next = {
       playerHealth: snapshot.playerHealth,
@@ -66,4 +73,6 @@ export const useGameStore = create<GameHudState>((set) => ({
   setPointerLocked: (pointerLocked) => set((state) => state.pointerLocked === pointerLocked ? state : { pointerLocked }),
   setDeveloperArena: (developerArena) => set((state) => state.developerArena === developerArena ? state : { developerArena }),
   setStatusMessage: (statusMessage) => set((state) => state.statusMessage === statusMessage ? state : { statusMessage }),
+  setActiveOverlay: (activeOverlay) => set((state) => state.activeOverlay === activeOverlay ? state : { activeOverlay }),
+  setInstructorInRange: (instructorInRange) => set((state) => state.instructorInRange === instructorInRange ? state : { instructorInRange }),
 }))

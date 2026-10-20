@@ -4,9 +4,12 @@ import { Suspense, useMemo, useRef, type RefObject } from 'react'
 import { Color, Vector3, type Group, type Mesh, type MeshStandardMaterial } from 'three'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { trainingDummy } from '../../content/characters/trainingDummy'
+import { academyInstructor } from '../../content/characters/instructor'
 import { basicMeleeAttacks } from '../../content/abilities/melee'
 import { useGameStore } from '../../stores/gameStore'
+import { useProgressStore } from '../../stores/progressStore'
 import { TrainingDummy } from '../characters/TrainingDummy'
+import { Instructor } from '../characters/Instructor'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
 import { CombatEngine } from '../combat/CombatEngine'
 import { cameraRelativeDirection } from './controls'
@@ -38,17 +41,30 @@ export function GameWorld({ inputRef }: GameWorldProps) {
   const enemyHitUntil = useRef(0)
   const playerHitUntil = useRef(0)
   const lastHudUpdate = useRef(0)
+  const lastInteractionUpdate = useRef(0)
   const lastMessageUntil = useRef(0)
   const cameraYaw = useRef(0)
   const cameraPitch = useRef(0.27)
+  const pauseStartedAt = useRef<number | null>(null)
+  const totalPausedMs = useRef(0)
   const cameraPosition = useMemo(() => new Vector3(), [])
   const cameraTarget = useMemo(() => new Vector3(), [])
   const sunTint = useMemo(() => new Color('#ffd9a0'), [])
   const { camera } = useThree()
   const setEnemyIntent = useGameStore((state) => state.setEnemyIntent)
+  const simulationPaused = useGameStore((state) => state.activeOverlay !== null)
 
   useFrame((_, delta) => {
-    const now = performance.now()
+    const wallNow = performance.now()
+    if (simulationPaused) {
+      if (pauseStartedAt.current === null) pauseStartedAt.current = wallNow
+      return
+    }
+    if (pauseStartedAt.current !== null) {
+      totalPausedMs.current += wallNow - pauseStartedAt.current
+      pauseStartedAt.current = null
+    }
+    const now = wallNow - totalPausedMs.current
     const input = inputRef.current
     const player = playerBody.current
     const enemy = enemyBody.current
@@ -56,6 +72,15 @@ export function GameWorld({ inputRef }: GameWorldProps) {
     const enemyPosition = enemy?.translation()
 
     if (!player || !enemy || !playerPosition || !enemyPosition) return
+
+    if (now - lastInteractionUpdate.current >= 140) {
+      lastInteractionUpdate.current = now
+      const distance = Math.hypot(
+        academyInstructor.position[0] - playerPosition.x,
+        academyInstructor.position[2] - playerPosition.z,
+      )
+      useGameStore.getState().setInstructorInRange(distance <= academyInstructor.interactionRange)
+    }
 
     cameraYaw.current -= input.mouseDeltaX * 0.0025
     cameraPitch.current = Math.max(
@@ -166,6 +191,10 @@ export function GameWorld({ inputRef }: GameWorldProps) {
     const afterPlayerHit = combat.getSnapshot(now)
     if (afterPlayerHit.enemyActionState === 'dead') {
       if (!enemyDisabled.current) {
+        useProgressStore.getState().dispatchQuestEvent({
+          kind: 'defeatEnemy',
+          targetId: trainingDummy.id,
+        })
         enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
         enemy.setEnabled(false)
         enemyDisabled.current = true
@@ -320,7 +349,7 @@ export function GameWorld({ inputRef }: GameWorldProps) {
       />
       <AcademyYard />
       <Suspense fallback={null}>
-        <Physics gravity={[0, -9.81, 0]} colliders={false}>
+        <Physics gravity={[0, -9.81, 0]} colliders={false} paused={simulationPaused}>
           <AcademyYardColliders />
           <PlayerCharacter
             bodyRef={playerBody}
@@ -335,6 +364,7 @@ export function GameWorld({ inputRef }: GameWorldProps) {
             telegraphRef={enemyTelegraph}
             chestMaterialRef={enemyChestMaterial}
           />
+          <Instructor />
         </Physics>
       </Suspense>
     </>

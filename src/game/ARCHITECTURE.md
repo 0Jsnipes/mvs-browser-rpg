@@ -4,6 +4,9 @@
 - `combat` contains deterministic action, combo, damage, and cooldown rules that do not depend on React or Three.js.
 - `characters` contains procedural character views and character-specific presentation.
 - `world` contains the training yard and its physical props.
-- `progression`, `quests`, `dialogue`, and `saves` are reserved for later phases.
+- `quests` contains objective and prerequisite definitions plus a deterministic event engine; quest content lives under `content/quests`.
+- `progression` owns reusable XP, level, and attribute rules. The separate `progressStore` publishes durable player progress without duplicating combat health.
+- `dialogue` defines reusable speaker and choice types; dialogue text lives under `content/dialogue`.
+- `saves` encodes a versioned profile allowlist to local storage. It excludes runtime combat state, Rapier bodies, and Three.js objects.
 - `content` holds data definitions that gameplay systems consume.
-- `stores` publishes low-frequency combat and menu state to the HUD.
+- `stores` publishes low-frequency combat/menu state to the HUD and keeps persistent progression in its own store.

@@ -7,16 +7,25 @@ import {
 } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { GameHud } from './components/hud/GameHud'
+import { DialoguePanel, VampireSystem } from './components/hud/VampireSystem'
+import {
+  instructorActiveQuestDialogue,
+  instructorCompleteDialogue,
+  instructorDialogue,
+  instructorPostQuestDialogue,
+} from './content/dialogue/instructor'
 import { GameWorld } from './game/core/GameWorld'
 import { createGameInput, type GameInputState } from './game/core/input'
 import type { AttackInput } from './game/combat/types'
 import { useGameStore } from './stores/gameStore'
+import { useProgressStore } from './stores/progressStore'
 import './App.css'
 
 function App() {
   const shellRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<GameInputState>(createGameInput())
   const lockRequestPending = useRef(false)
+  const tabToggleDown = useRef(false)
 
   useEffect(() => {
     const shell = shellRef.current
@@ -49,8 +58,35 @@ function App() {
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      const store = useGameStore.getState()
+      if (event.code === 'Tab' && store.activeOverlay !== 'dialogue') {
+        if (tabToggleDown.current) return
+        tabToggleDown.current = true
+        if (store.activeOverlay === null) {
+          event.preventDefault()
+          store.setActiveOverlay('system')
+          if (document.pointerLockElement === canvas) document.exitPointerLock()
+          return
+        }
+        if (store.activeOverlay === 'system') {
+          event.preventDefault()
+          store.setActiveOverlay(null)
+          return
+        }
+      }
+      if (event.code === 'Escape' && store.activeOverlay) {
+        event.preventDefault()
+        store.setActiveOverlay(null)
+        return
+      }
+      if (store.activeOverlay) return
+      if (event.code === 'KeyE' && !event.repeat && store.pointerLocked && store.instructorInRange) {
+        event.preventDefault()
+        store.setActiveOverlay('dialogue')
+        if (document.pointerLockElement === canvas) document.exitPointerLock()
+        return
+      }
       if (event.code === 'Backquote' && !event.repeat) {
-        const store = useGameStore.getState()
         store.setDeveloperArena(!store.developerArena)
         return
       }
@@ -69,6 +105,11 @@ function App() {
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Tab') {
+        tabToggleDown.current = false
+        return
+      }
+      if (useGameStore.getState().activeOverlay) return
       const keys = inputRef.current.keys
       if (['KeyW', 'ArrowUp'].includes(event.code)) keys.forward = false
       if (['KeyS', 'ArrowDown'].includes(event.code)) keys.backward = false
@@ -111,6 +152,28 @@ function App() {
     if (!target.closest('[data-ui]')) activateGame()
   }
 
+  const activeOverlay = useGameStore((state) => state.activeOverlay)
+  const setActiveOverlay = useGameStore((state) => state.setActiveOverlay)
+  const progress = useProgressStore((state) => state.quests)
+
+  const instructorDialogueState = progress['academy-training-review']?.status === 'completed'
+    ? instructorCompleteDialogue
+    : progress['academy-combat-training']?.status === 'completed'
+      ? instructorPostQuestDialogue
+      : progress['academy-combat-training']?.status === 'active'
+        ? instructorActiveQuestDialogue
+        : instructorDialogue
+
+  const handleDialogueChoice = (choice: { action: string; questId?: string }) => {
+    if (choice.action === 'acceptQuest' && choice.questId) {
+      const accepted = useProgressStore.getState().startQuest(choice.questId)
+      if (accepted && choice.questId === 'academy-training-review') {
+        useProgressStore.getState().dispatchQuestEvent({ kind: 'talkToNpc', targetId: 'academy-instructor' })
+      }
+    }
+    setActiveOverlay(null)
+  }
+
   return (
     <main
       className="game-shell"
@@ -131,9 +194,21 @@ function App() {
       </Canvas>
       <GameHud
         onActivate={activateGame}
+        onOpenSystem={() => {
+          setActiveOverlay('system')
+          if (document.pointerLockElement) document.exitPointerLock()
+        }}
         onResetEnemy={() => { inputRef.current.resetEnemyQueued = true }}
         onResetPlayer={() => { inputRef.current.resetPlayerQueued = true }}
       />
+      {activeOverlay === 'system' && <VampireSystem onClose={() => setActiveOverlay(null)} />}
+      {activeOverlay === 'dialogue' && (
+        <DialoguePanel
+          dialogue={instructorDialogueState}
+          onChoice={handleDialogueChoice}
+          onClose={() => setActiveOverlay(null)}
+        />
+      )}
     </main>
   )
 }
