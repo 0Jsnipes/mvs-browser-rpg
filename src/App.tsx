@@ -154,7 +154,7 @@ function App() {
 
   const activeOverlay = useGameStore((state) => state.activeOverlay)
   const setActiveOverlay = useGameStore((state) => state.setActiveOverlay)
-  const progress = useProgressStore((state) => state.quests)
+  const progress = useProgressStore((state) => state.developerArena.quests)
 
   const instructorDialogueState = progress['academy-training-review']?.status === 'completed'
     ? instructorCompleteDialogue

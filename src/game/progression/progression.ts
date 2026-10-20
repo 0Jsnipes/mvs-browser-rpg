@@ -1,5 +1,7 @@
 import type { QuestDefinition } from '../quests/types'
 import { createQuestStates } from '../quests/QuestEngine'
+import { openingChapter } from '../../content/story/openingChapter'
+import { createStoryProgress } from '../story/StoryEngine'
 import type { PlayerAttributes, ProgressProfile } from './types'
 
 export const XP_PER_LEVEL = 100
@@ -24,8 +26,11 @@ export function createInitialProfile(definitions: QuestDefinition[]): ProgressPr
     level: 1,
     xp: 0,
     attributes: { ...defaultAttributes },
-    chapterId: 'academy-prototype',
-    quests: createQuestStates(definitions),
+    story: createStoryProgress(openingChapter),
+    developerArena: {
+      chapterId: 'academy-prototype',
+      quests: createQuestStates(definitions),
+    },
     unlockedSkillIds: [],
   }
 }

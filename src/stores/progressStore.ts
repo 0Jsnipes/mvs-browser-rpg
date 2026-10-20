@@ -1,9 +1,12 @@
 import { create } from 'zustand'
 import { academyTrainingQuests } from '../content/quests/academyTraining'
+import { openingChapter } from '../content/story/openingChapter'
 import { grantExperience, createInitialProfile } from '../game/progression/progression'
 import type { ProgressProfile } from '../game/progression/types'
 import { acceptQuest, applyQuestEvent } from '../game/quests/QuestEngine'
 import type { QuestEvent } from '../game/quests/types'
+import { applyStoryEvent } from '../game/story/StoryEngine'
+import type { StoryEvent } from '../game/story/types'
 import { loadSave, writeSave, type SaveLoadStatus, type StorageLike } from '../game/saves/saveCodec'
 import { useGameStore } from './gameStore'
 
@@ -22,6 +25,7 @@ interface ProgressState extends ProgressProfile {
   recoveryMessage: string | null
   startQuest: (questId: string) => boolean
   dispatchQuestEvent: (event: QuestEvent) => void
+  dispatchStoryEvent: (event: StoryEvent) => void
   resetProgress: () => void
 }
 
@@ -35,9 +39,9 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
   recoveryMessage: initialLoad.message ?? null,
   startQuest: (questId) => {
     const current = get()
-    const quests = acceptQuest(academyTrainingQuests, current.quests, questId)
-    if (quests === current.quests) return false
-    const next = { ...current, quests }
+    const quests = acceptQuest(academyTrainingQuests, current.developerArena.quests, questId)
+    if (quests === current.developerArena.quests) return false
+    const next = { ...current, developerArena: { ...current.developerArena, quests } }
     const saved = persist(next)
     const preserveUnsupportedSave = current.saveStatus === 'unsupported'
     set({
@@ -51,9 +55,12 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
   },
   dispatchQuestEvent: (event) => {
     const current = get()
-    const result = applyQuestEvent(academyTrainingQuests, current.quests, event)
-    if (result.states === current.quests) return
-    const updated = grantExperience({ ...current, quests: result.states }, result.xpAwarded)
+    const result = applyQuestEvent(academyTrainingQuests, current.developerArena.quests, event)
+    if (result.states === current.developerArena.quests) return
+    const updated = grantExperience({
+      ...current,
+      developerArena: { ...current.developerArena, quests: result.states },
+    }, result.xpAwarded)
     const saved = persist(updated)
     const preserveUnsupportedSave = current.saveStatus === 'unsupported'
     set({
@@ -66,6 +73,26 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
       useGameStore.getState().setStatusMessage(`QUEST COMPLETE // ${result.completedQuestIds.join(', ')}${rewardText}`)
     } else if (result.advancedObjective) {
       useGameStore.getState().setStatusMessage('QUEST OBJECTIVE UPDATED')
+    }
+  },
+  dispatchStoryEvent: (event) => {
+    const current = get()
+    const result = applyStoryEvent(openingChapter, current.story, event)
+    if (!result.advancedObjective) return
+    const updated = grantExperience({ ...current, story: result.progress }, result.xpAwarded)
+    const saved = persist(updated)
+    const preserveUnsupportedSave = current.saveStatus === 'unsupported'
+    set({
+      ...updated,
+      saveStatus: preserveUnsupportedSave ? 'unsupported' : saved ? 'loaded' : 'unavailable',
+      recoveryMessage: preserveUnsupportedSave ? current.recoveryMessage : null,
+    })
+    if (result.xpAwarded > 0) {
+      useGameStore.getState().setStatusMessage(`STORY REWARD // +${result.xpAwarded} XP`)
+    } else if (result.missionCompleted) {
+      useGameStore.getState().setStatusMessage(result.chapterComplete ? 'CHAPTER COMPLETE' : 'MISSION COMPLETE')
+    } else {
+      useGameStore.getState().setStatusMessage('STORY OBJECTIVE UPDATED')
     }
   },
   resetProgress: () => {

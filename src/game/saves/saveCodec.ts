@@ -1,10 +1,13 @@
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
+import { openingChapter } from '../../content/story/openingChapter'
 import { createInitialProfile, levelForExperience } from '../progression/progression'
 import type { ProgressProfile } from '../progression/types'
 import type { QuestDefinition, QuestProgress } from '../quests/types'
+import type { StoryProgress } from '../story/types'
 
 export const SAVE_KEY = 'mvs-browser-rpg:progress'
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
+const PREVIOUS_SAVE_VERSION = 1
 
 export interface StorageLike {
   getItem(key: string): string | null
@@ -12,7 +15,7 @@ export interface StorageLike {
   removeItem(key: string): void
 }
 
-export type SaveLoadStatus = 'fresh' | 'loaded' | 'recovered' | 'unavailable' | 'unsupported'
+export type SaveLoadStatus = 'fresh' | 'loaded' | 'migrated' | 'recovered' | 'unavailable' | 'unsupported'
 
 export interface SaveLoadResult {
   profile: ProgressProfile
@@ -44,8 +47,54 @@ function normalizeQuestProgress(
   }
 }
 
-function normalizeProfile(saved: unknown, definitions: QuestDefinition[]): ProgressProfile | null {
-  if (!isRecord(saved) || !isRecord(saved.attributes) || !isRecord(saved.quests)) return null
+function normalizeQuestStates(
+  saved: unknown,
+  definitions: QuestDefinition[],
+  fallback: ProgressProfile['developerArena']['quests'],
+): ProgressProfile['developerArena']['quests'] | null {
+  if (!isRecord(saved)) return null
+  const quests = { ...fallback }
+  for (const definition of definitions) {
+    quests[definition.id] = normalizeQuestProgress(saved[definition.id], fallback[definition.id], definition.objectives.length)
+  }
+  return quests
+}
+
+function normalizeStoryProgress(saved: unknown, fallback: StoryProgress): StoryProgress | null {
+  if (!isRecord(saved) || saved.chapterId !== openingChapter.id || !isRecord(saved.missions)) return null
+  const missions: StoryProgress['missions'] = { ...fallback.missions }
+  for (const definition of openingChapter.missions) {
+    const savedMission = saved.missions[definition.id]
+    if (!isRecord(savedMission)) continue
+    const statuses: StoryProgress['missions'][string]['status'][] = ['locked', 'active', 'completed']
+    const status = statuses.includes(savedMission.status as StoryProgress['missions'][string]['status'])
+      ? savedMission.status as StoryProgress['missions'][string]['status']
+      : missions[definition.id].status
+    const objectiveIndex = typeof savedMission.objectiveIndex === 'number' && Number.isFinite(savedMission.objectiveIndex)
+      ? Math.max(0, Math.min(definition.objectives.length, Math.floor(savedMission.objectiveIndex)))
+      : 0
+    missions[definition.id] = { status, objectiveIndex }
+  }
+  const missionId = saved.missionId === null
+    ? null
+    : typeof saved.missionId === 'string' && missions[saved.missionId]?.status === 'active'
+      ? saved.missionId
+      : fallback.missionId
+  const activeMissionIds = Object.entries(missions).filter(([, mission]) => mission.status === 'active').map(([id]) => id)
+  if ((missionId === null && activeMissionIds.length > 0)
+    || (missionId !== null && (activeMissionIds.length !== 1 || activeMissionIds[0] !== missionId))) return null
+
+  return {
+    chapterId: openingChapter.id,
+    missionId,
+    checkpointId: typeof saved.checkpointId === 'string' ? saved.checkpointId : null,
+    missions,
+    flags: Array.isArray(saved.flags) ? saved.flags.filter((flag): flag is string => typeof flag === 'string') : [],
+  }
+}
+
+function normalizeProfile(saved: unknown, definitions: QuestDefinition[], version: number): ProgressProfile | null {
+  if (!isRecord(saved) || !isRecord(saved.attributes)) return null
   if (typeof saved.xp !== 'number' || !Number.isFinite(saved.xp) || saved.xp < 0) return null
   const xp = Math.floor(saved.xp)
   const attributes = {} as ProgressProfile['attributes']
@@ -56,21 +105,24 @@ function normalizeProfile(saved: unknown, definitions: QuestDefinition[]): Progr
   }
 
   const defaults = createInitialProfile(definitions)
-  const quests = { ...defaults.quests }
-  for (const definition of definitions) {
-    quests[definition.id] = normalizeQuestProgress(
-      saved.quests[definition.id],
-      defaults.quests[definition.id],
-      definition.objectives.length,
-    )
-  }
+  const savedArena = version === PREVIOUS_SAVE_VERSION ? saved : saved.developerArena
+  if (!isRecord(savedArena)) return null
+  const quests = normalizeQuestStates(savedArena.quests, definitions, defaults.developerArena.quests)
+  if (!quests) return null
+  const story = version === PREVIOUS_SAVE_VERSION
+    ? defaults.story
+    : normalizeStoryProgress(saved.story, defaults.story)
+  if (!story) return null
 
   return {
     level: levelForExperience(xp),
     xp,
     attributes,
-    chapterId: typeof saved.chapterId === 'string' ? saved.chapterId : defaults.chapterId,
-    quests,
+    story,
+    developerArena: {
+      chapterId: typeof savedArena.chapterId === 'string' ? savedArena.chapterId : defaults.developerArena.chapterId,
+      quests,
+    },
     unlockedSkillIds: Array.isArray(saved.unlockedSkillIds)
       ? saved.unlockedSkillIds.filter((id): id is string => typeof id === 'string')
       : [],
@@ -82,12 +134,19 @@ export function encodeSave(profile: ProgressProfile): string {
     level: profile.level,
     xp: profile.xp,
     attributes: { ...profile.attributes },
-    chapterId: profile.chapterId,
-    quests: Object.fromEntries(Object.entries(profile.quests).map(([id, quest]) => [id, {
-      status: quest.status,
-      objectiveIndex: quest.objectiveIndex,
-      rewardGranted: quest.rewardGranted,
-    }])),
+    story: {
+      ...profile.story,
+      missions: Object.fromEntries(Object.entries(profile.story.missions).map(([id, mission]) => [id, { ...mission }])),
+      flags: [...profile.story.flags],
+    },
+    developerArena: {
+      chapterId: profile.developerArena.chapterId,
+      quests: Object.fromEntries(Object.entries(profile.developerArena.quests).map(([id, quest]) => [id, {
+        status: quest.status,
+        objectiveIndex: quest.objectiveIndex,
+        rewardGranted: quest.rewardGranted,
+      }])) ,
+    },
     unlockedSkillIds: [...profile.unlockedSkillIds],
   }
   return JSON.stringify({ version: SAVE_VERSION, progress: durableProfile })
@@ -103,14 +162,16 @@ export function decodeSave(
     if (isRecord(parsed) && typeof parsed.version === 'number' && Number.isFinite(parsed.version) && parsed.version > SAVE_VERSION) {
       return { profile: createInitialProfile(definitions), status: 'unsupported', message: 'This save was created by a newer version; progress is not loaded or overwritten.' }
     }
-    if (!isRecord(parsed) || parsed.version !== SAVE_VERSION) {
-      return { profile: createInitialProfile(definitions), status: 'recovered', message: 'Older save reset to a clean prototype profile.' }
+    if (!isRecord(parsed) || (parsed.version !== SAVE_VERSION && parsed.version !== PREVIOUS_SAVE_VERSION)) {
+      return { profile: createInitialProfile(definitions), status: 'recovered', message: 'Older save reset to a clean story profile.' }
     }
-    const profile = normalizeProfile(parsed.progress, definitions)
+    const profile = normalizeProfile(parsed.progress, definitions, parsed.version)
     if (!profile) throw new Error('Save data did not match the current format.')
-    return { profile, status: 'loaded' }
+    return parsed.version === PREVIOUS_SAVE_VERSION
+      ? { profile, status: 'migrated', message: 'Progress was upgraded to the story save format; training arena quests are preserved.' }
+      : { profile, status: 'loaded' }
   } catch {
-    return { profile: createInitialProfile(definitions), status: 'recovered', message: 'Unreadable save reset to a clean prototype profile.' }
+    return { profile: createInitialProfile(definitions), status: 'recovered', message: 'Unreadable save reset to a clean story profile.' }
   }
 }
 
@@ -122,7 +183,15 @@ export function loadSave(
     return { profile: createInitialProfile(definitions), status: 'unavailable', message: 'Browser storage is unavailable; progress will not persist.' }
   }
   try {
-    return decodeSave(storage.getItem(SAVE_KEY), definitions)
+    const result = decodeSave(storage.getItem(SAVE_KEY), definitions)
+    if (result.status !== 'migrated') return result
+    const persisted = writeSave(storage, result.profile)
+    return {
+      ...result,
+      message: persisted
+        ? result.message
+        : 'Progress was upgraded in memory, but the v2 save could not be written to browser storage.',
+    }
   } catch {
     return { profile: createInitialProfile(definitions), status: 'recovered', message: 'Browser storage is unavailable; progress will not persist.' }
   }

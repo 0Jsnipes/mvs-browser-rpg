@@ -53,7 +53,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
   const instructorInRange = useGameStore((state) => state.instructorInRange)
   const activeOverlay = useGameStore((state) => state.activeOverlay)
   const level = useProgressStore((state) => state.level)
-  const questStates = useProgressStore((state) => state.quests)
+  const questStates = useProgressStore((state) => state.developerArena.quests)
   const trackedQuest = academyTrainingQuests.find((quest) => questStates[quest.id]?.status === 'active')
     ?? academyTrainingQuests.find((quest) => quest.prerequisites?.length && questStates[quest.id]?.status === 'available')
   const trackedProgress = trackedQuest ? questStates[trackedQuest.id] : null

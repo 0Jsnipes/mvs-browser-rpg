@@ -79,7 +79,7 @@ function SystemMeter({ label, value, max }: { label: string; value: number; max:
 }
 
 function QuestList() {
-  const quests = useProgressStore((state) => state.quests)
+  const quests = useProgressStore((state) => state.developerArena.quests)
   return <div className="quest-list">
     <div className="system-subhead"><span>ACADEMY // PROTOTYPE</span><small>NON-CANON EXERCISES</small></div>
     {academyTrainingQuests.map((definition) => {
