@@ -7,6 +7,7 @@ import { storyInteractions } from '../../content/story/interactions'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
+import { shortestYawDelta, yawForDirection } from '../characters/orientation'
 import { getActiveStoryMission, getActiveStoryObjective, getStoryTimedObjectives } from '../story/StoryEngine'
 import { cameraRelativeDirection } from './controls'
 import { GAMEPLAY_PACING } from './pacing'
@@ -90,8 +91,9 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
       z: movement.z * GAMEPLAY_PACING.storyWalkSpeed,
     }, true)
     if (playerVisual.current && Math.hypot(movement.x, movement.z) > 0.05) {
-      const wantedYaw = Math.atan2(-movement.x, -movement.z)
-      const angleDelta = Math.atan2(Math.sin(wantedYaw - playerVisual.current.rotation.y), Math.cos(wantedYaw - playerVisual.current.rotation.y))
+      const currentYaw = playerVisual.current.rotation.y
+      const wantedYaw = yawForDirection(movement, currentYaw)
+      const angleDelta = shortestYawDelta(currentYaw, wantedYaw)
       playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * GAMEPLAY_PACING.characterTurnSpeed)
     }
     const walking = Math.hypot(movement.x, movement.z) > 0.05

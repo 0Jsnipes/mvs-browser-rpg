@@ -11,6 +11,7 @@ import { useProgressStore } from '../../stores/progressStore'
 import { TrainingDummy } from '../characters/TrainingDummy'
 import { Instructor } from '../characters/Instructor'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
+import { forwardFromYaw, NEUTRAL_CHARACTER_BODY_ROTATION, shortestYawDelta, yawForDirection, yawTowardPosition } from '../characters/orientation'
 import { CombatEngine } from '../combat/CombatEngine'
 import { cameraRelativeDirection } from './controls'
 import type { GameInputState } from './input'
@@ -66,6 +67,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const enemyBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
   const enemyVisual = useRef<Group | null>(null)
+  const instructorVisual = useRef<Group | null>(null)
   const leftArm = useRef<Object3D | null>(null)
   const rightArm = useRef<Object3D | null>(null)
   const leftLeg = useRef<Object3D | null>(null)
@@ -121,13 +123,23 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
 
     if (!player || !enemy || !playerPosition || !enemyPosition) return
 
+    const instructorDistance = Math.hypot(
+      academyInstructor.position[0] - playerPosition.x,
+      academyInstructor.position[2] - playerPosition.z,
+    )
     if (now - lastInteractionUpdate.current >= 140) {
       lastInteractionUpdate.current = now
-      const distance = Math.hypot(
-        academyInstructor.position[0] - playerPosition.x,
-        academyInstructor.position[2] - playerPosition.z,
+      useGameStore.getState().setInstructorInRange(instructorDistance <= academyInstructor.interactionRange)
+    }
+    if (instructorDistance <= academyInstructor.interactionRange && instructorVisual.current) {
+      const currentYaw = instructorVisual.current.rotation.y
+      const targetYaw = yawTowardPosition(
+        { x: academyInstructor.position[0], z: academyInstructor.position[2] },
+        { x: playerPosition.x, z: playerPosition.z },
+        currentYaw,
       )
-      useGameStore.getState().setInstructorInRange(distance <= academyInstructor.interactionRange)
+      instructorVisual.current.rotation.y += shortestYawDelta(currentYaw, targetYaw)
+        * Math.min(1, delta * GAMEPLAY_PACING.characterTurnSpeed)
     }
 
     cameraYaw.current -= input.mouseDeltaX * 0.0025
@@ -182,11 +194,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
 
     if (playerVisual.current) {
       if (Math.hypot(movement.x, movement.z) > 0.05) {
-        const wantedYaw = Math.atan2(-movement.x, -movement.z)
-        const angleDelta = Math.atan2(
-          Math.sin(wantedYaw - playerVisual.current.rotation.y),
-          Math.cos(wantedYaw - playerVisual.current.rotation.y),
-        )
+        const currentYaw = playerVisual.current.rotation.y
+        const wantedYaw = yawForDirection(movement, currentYaw)
+        const angleDelta = shortestYawDelta(currentYaw, wantedYaw)
         playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * GAMEPLAY_PACING.characterTurnSpeed)
       }
       playerVisual.current.position.y = -0.92 + (grounded && Math.hypot(movement.x, movement.z) > 0.05
@@ -229,8 +239,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     if (snapshot.playerActionState === 'active' && playerEnemyDistance > 0) {
       const targetX = toEnemyX / playerEnemyDistance
       const targetZ = toEnemyZ / playerEnemyDistance
-      const forwardX = -Math.sin(playerVisual.current?.rotation.y ?? 0)
-      const forwardZ = -Math.cos(playerVisual.current?.rotation.y ?? 0)
+      const { x: forwardX, z: forwardZ } = forwardFromYaw(playerVisual.current?.rotation.y ?? 0)
       const dot = Math.max(-1, Math.min(1, forwardX * targetX + forwardZ * targetZ))
       const cross = forwardX * targetZ - forwardZ * targetX
       const angle = Math.atan2(cross, dot)
@@ -269,7 +278,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       if (enemyDisabled.current) {
         enemy.setEnabled(true)
         enemy.setTranslation({ x: 0, y: 0.94, z: -2.0 }, true)
-        enemy.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true)
+        enemy.setRotation(NEUTRAL_CHARACTER_BODY_ROTATION, true)
         enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
         enemyDisabled.current = false
         if (enemyVisual.current) enemyVisual.current.rotation.set(0, 0, 0)
@@ -281,7 +290,10 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       const brain = enemyBrain.current
       const desiredStopDistance = storyOpponent.meleeRange + 0.45
       if (enemyVisual.current && distance > 0.05) {
-        enemyVisual.current.rotation.y = Math.atan2(-toPlayerX, -toPlayerZ)
+        const currentYaw = enemyVisual.current.rotation.y
+        const targetYaw = yawTowardPosition(enemyPosition, playerPosition, currentYaw)
+        enemyVisual.current.rotation.y += shortestYawDelta(currentYaw, targetYaw)
+          * Math.min(1, delta * GAMEPLAY_PACING.characterTurnSpeed)
       }
 
       if (!input.pointerLocked) {
@@ -358,7 +370,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       enemyDisabled.current = false
       enemy.setEnabled(true)
       enemy.setTranslation({ x: 0, y: 0.94, z: -2.0 }, true)
-      enemy.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true)
+      enemy.setRotation(NEUTRAL_CHARACTER_BODY_ROTATION, true)
       enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
       if (enemyVisual.current) enemyVisual.current.rotation.set(0, 0, 0)
       useGameStore.getState().setStatusMessage(storyEncounter ? `${storyOpponent.displayName.toUpperCase()} RESET` : 'TRAINING DUMMY RESET')
@@ -437,7 +449,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
             chestMaterialRef={enemyChestMaterial}
             modelId={storyOpponent.modelId}
           />
-          {!storyEncounter && <Instructor />}
+          {!storyEncounter && <Instructor visualRef={instructorVisual} />}
         </Physics>
       </Suspense>
     </>
