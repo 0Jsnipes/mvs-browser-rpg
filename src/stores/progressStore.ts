@@ -25,8 +25,8 @@ interface ProgressState extends ProgressProfile {
   resetProgress: () => void
 }
 
-function persist(profile: ProgressProfile): boolean {
-  return writeSave(browserStorage(), profile)
+function persist(profile: ProgressProfile, overwriteNewerVersion = false): boolean {
+  return writeSave(browserStorage(), profile, overwriteNewerVersion)
 }
 
 export const useProgressStore = create<ProgressState>((set, get) => ({
@@ -39,7 +39,12 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
     if (quests === current.quests) return false
     const next = { ...current, quests }
     const saved = persist(next)
-    set({ ...next, saveStatus: saved ? 'loaded' : 'unavailable', recoveryMessage: null })
+    const preserveUnsupportedSave = current.saveStatus === 'unsupported'
+    set({
+      ...next,
+      saveStatus: preserveUnsupportedSave ? 'unsupported' : saved ? 'loaded' : 'unavailable',
+      recoveryMessage: preserveUnsupportedSave ? current.recoveryMessage : null,
+    })
     const quest = academyTrainingQuests.find((item) => item.id === questId)
     useGameStore.getState().setStatusMessage(`QUEST ACCEPTED // ${quest?.title ?? questId}`)
     return true
@@ -50,7 +55,12 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
     if (result.states === current.quests) return
     const updated = grantExperience({ ...current, quests: result.states }, result.xpAwarded)
     const saved = persist(updated)
-    set({ ...updated, saveStatus: saved ? 'loaded' : 'unavailable', recoveryMessage: null })
+    const preserveUnsupportedSave = current.saveStatus === 'unsupported'
+    set({
+      ...updated,
+      saveStatus: preserveUnsupportedSave ? 'unsupported' : saved ? 'loaded' : 'unavailable',
+      recoveryMessage: preserveUnsupportedSave ? current.recoveryMessage : null,
+    })
     if (result.completedQuestIds.length > 0) {
       const rewardText = result.xpAwarded > 0 ? ` +${result.xpAwarded} XP` : ''
       useGameStore.getState().setStatusMessage(`QUEST COMPLETE // ${result.completedQuestIds.join(', ')}${rewardText}`)
@@ -60,7 +70,7 @@ export const useProgressStore = create<ProgressState>((set, get) => ({
   },
   resetProgress: () => {
     const profile = createInitialProfile(academyTrainingQuests)
-    const saved = persist(profile)
+    const saved = persist(profile, true)
     set({ ...profile, saveStatus: saved ? 'loaded' : 'unavailable', recoveryMessage: null })
     useGameStore.getState().setStatusMessage('NEW GAME // PROTOTYPE PROGRESS RESET')
   },

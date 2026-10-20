@@ -12,7 +12,7 @@ export interface StorageLike {
   removeItem(key: string): void
 }
 
-export type SaveLoadStatus = 'fresh' | 'loaded' | 'recovered' | 'unavailable'
+export type SaveLoadStatus = 'fresh' | 'loaded' | 'recovered' | 'unavailable' | 'unsupported'
 
 export interface SaveLoadResult {
   profile: ProgressProfile
@@ -100,6 +100,9 @@ export function decodeSave(
   if (raw === null) return { profile: createInitialProfile(definitions), status: 'fresh' }
   try {
     const parsed: unknown = JSON.parse(raw)
+    if (isRecord(parsed) && typeof parsed.version === 'number' && Number.isFinite(parsed.version) && parsed.version > SAVE_VERSION) {
+      return { profile: createInitialProfile(definitions), status: 'unsupported', message: 'This save was created by a newer version; progress is not loaded or overwritten.' }
+    }
     if (!isRecord(parsed) || parsed.version !== SAVE_VERSION) {
       return { profile: createInitialProfile(definitions), status: 'recovered', message: 'Older save reset to a clean prototype profile.' }
     }
@@ -125,10 +128,28 @@ export function loadSave(
   }
 }
 
-export function writeSave(storage: StorageLike | undefined, profile: ProgressProfile): boolean {
+export function writeSave(
+  storage: StorageLike | undefined,
+  profile: ProgressProfile,
+  overwriteNewerVersion = false,
+): boolean {
+  if (!storage) return false
   try {
-    storage?.setItem(SAVE_KEY, encodeSave(profile))
-    return Boolean(storage)
+    if (!overwriteNewerVersion) {
+      const existing = storage.getItem(SAVE_KEY)
+      if (existing !== null) {
+        try {
+          const parsed: unknown = JSON.parse(existing)
+          if (isRecord(parsed) && typeof parsed.version === 'number' && Number.isFinite(parsed.version) && parsed.version > SAVE_VERSION) {
+            return false
+          }
+        } catch {
+          // Replace corrupt data with a valid save.
+        }
+      }
+    }
+    storage.setItem(SAVE_KEY, encodeSave(profile))
+    return true
   } catch {
     return false
   }

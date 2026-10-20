@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { academyTrainingQuests } from '../../../src/content/quests/academyTraining'
 import { createInitialProfile, grantExperience } from '../../../src/game/progression/progression'
 import { applyQuestEvent } from '../../../src/game/quests/QuestEngine'
-import { clearSave, decodeSave, encodeSave, loadSave, SAVE_KEY, writeSave } from '../../../src/game/saves/saveCodec'
+import { clearSave, decodeSave, encodeSave, loadSave, SAVE_KEY, SAVE_VERSION, writeSave } from '../../../src/game/saves/saveCodec'
 
 describe('versioned progress saves', () => {
   it('round-trips durable progress without runtime state', () => {
@@ -21,6 +21,27 @@ describe('versioned progress saves', () => {
     expect(decodeSave('{"version":0}', academyTrainingQuests)).toMatchObject({
       status: 'recovered', profile: { level: 1, xp: 0 },
     })
+  })
+
+  it('preserves a newer-version save unless the player explicitly resets progress', () => {
+    const newerSave = JSON.stringify({ version: SAVE_VERSION + 1, progress: { xp: 500 } })
+    const values = new Map([[SAVE_KEY, newerSave]])
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value) },
+      removeItem: (key: string) => { values.delete(key) },
+    }
+
+    expect(loadSave(storage, academyTrainingQuests)).toMatchObject({
+      status: 'unsupported',
+      message: expect.stringContaining('newer version'),
+      profile: { level: 1, xp: 0 },
+    })
+    const freshProfile = createInitialProfile(academyTrainingQuests)
+    expect(writeSave(storage, freshProfile)).toBe(false)
+    expect(values.get(SAVE_KEY)).toBe(newerSave)
+    expect(writeSave(storage, freshProfile, true)).toBe(true)
+    expect(loadSave(storage, academyTrainingQuests).status).toBe('loaded')
   })
 
   it('persists the durable profile through the storage adapter without serializing runtime fields', () => {

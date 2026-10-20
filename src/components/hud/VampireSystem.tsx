@@ -67,7 +67,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
         {section === 'Skills' && <SkillsList />}
         {section === 'Inventory' && <div className="empty-system"><span>◇</span><h3>INVENTORY</h3><p>Equipment and item storage are planned for a later phase.</p></div>}
       </div>
-      <footer className="system-footer"><span>LOCAL PROFILE // {saveStatus === 'unavailable' ? 'SAVE UNAVAILABLE' : saveStatus === 'recovered' ? 'SAVE RECOVERED' : 'AUTOSAVE READY'}</span><span>1–4 SECTIONS · TAB / ESC TO RETURN</span></footer>
+      <footer className="system-footer"><span>LOCAL PROFILE // {saveStatus === 'unavailable' ? 'SAVE UNAVAILABLE' : saveStatus === 'recovered' ? 'SAVE RECOVERED' : saveStatus === 'unsupported' ? 'NEWER SAVE VERSION' : 'AUTOSAVE READY'}</span><span>1–4 SECTIONS · TAB / ESC TO RETURN</span></footer>
     </section>
     </div>
   )
