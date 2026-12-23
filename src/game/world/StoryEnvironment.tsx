@@ -1,6 +1,8 @@
 import { DoubleSide } from 'three'
 import { storyInteractions } from '../../content/story/interactions'
-import { CharacterModel } from '../characters/CharacterModel'
+import type { RefObject } from 'react'
+import type { RapierRigidBody } from '@react-three/rapier'
+import { Observer } from '../characters/Instructor'
 
 function Floor({ color = '#c6c4b8' }: { color?: string }) {
   return <mesh receiveShadow position={[0, -0.22, 0]}><boxGeometry args={[20, 0.44, 16]} /><meshStandardMaterial color={color} roughness={0.92} side={DoubleSide} /></mesh>
@@ -44,8 +46,6 @@ function SchoolCorridor() {
       <mesh position={[x, 2.65, -7.42]}><boxGeometry args={[0.65, 0.06, 0.035]} /><meshStandardMaterial color="#b1aa94" /></mesh>
     </group>)}
     {[-5, 5].map((x) => <mesh key={x} position={[x, 2.2, 7.55]}><boxGeometry args={[3.1, 3.4, 0.06]} /><meshStandardMaterial color="#dfe4df" roughness={0.38} /></mesh>)}
-    <mesh castShadow position={[0, 0.9, -0.55]}><boxGeometry args={[0.5, 1.8, 0.5]} /><meshStandardMaterial color="#3a4650" roughness={0.88} /></mesh>
-    <mesh castShadow position={[0.8, 0.82, -1.05]}><boxGeometry args={[0.45, 1.64, 0.45]} /><meshStandardMaterial color="#4f594d" roughness={0.9} /></mesh>
   </group>
 }
 
@@ -86,10 +86,7 @@ function AcademyArrival() {
     {[[-6, 0.5, -7], [0, 0.7, -8], [6, 0.5, -7]].map(([x, y, z], index) => <mesh key={index} castShadow position={[x, y + 2.4, z]}>
       <boxGeometry args={[3.6, 4.8 + (index === 1 ? 1.2 : 0), 1.2]} /><meshStandardMaterial color={index === 1 ? '#94b6b4' : '#9aaca7'} metalness={0.12} roughness={0.3} transparent opacity={0.84} />
     </mesh>)}
-    {[[-8, 1.1, -3], [8, 1.1, -4], [0, 1.1, 4]].map(([x, y, z], index) => <group key={index} position={[x, y, z]}>
-      <mesh castShadow><boxGeometry args={[0.45, 1.5, 0.3]} /><meshStandardMaterial color="#39464a" roughness={0.78} /></mesh>
-      <mesh castShadow position={[0, 0.95, 0]}><icosahedronGeometry args={[0.28, 0]} /><meshStandardMaterial color="#9e8069" roughness={0.88} /></mesh>
-    </group>)}
+
   </group>
 }
 
@@ -184,7 +181,13 @@ function DalkiFront() {
   </group>
 }
 
-export function StoryEnvironment({ locationId, activeTargetId }: { locationId: string; activeTargetId: string | null }) {
+interface StoryEnvironmentProps {
+  locationId: string
+  activeTargetId: string | null
+  playerRef: RefObject<RapierRigidBody | null>
+}
+
+export function StoryEnvironment({ locationId, activeTargetId, playerRef }: StoryEnvironmentProps) {
   const activeTarget = storyInteractions.find((interaction) => interaction.locationId === locationId && interaction.id === activeTargetId)
   const visibleCharacters = storyInteractions.filter((interaction) => interaction.locationId === locationId && interaction.characterId)
   return <>
@@ -200,9 +203,17 @@ export function StoryEnvironment({ locationId, activeTargetId }: { locationId: s
     {locationId === 'vampire-hall' && <VampireHall />}
     {locationId === 'war-room' && <WarRoom />}
     {locationId === 'dalki-front' && <DalkiFront />}
-    {visibleCharacters.map((interaction) => <group key={interaction.id} position={interaction.position}>
-      <CharacterModel character={interaction.characterId!} />
-    </group>)}
+    {locationId === 'school-corridor' && <>
+      <Observer playerRef={playerRef} position={[-0.6, 0, -0.8]} character="cadet" />
+      <Observer playerRef={playerRef} position={[0.8, 0, -1.05]} character="cadet" />
+    </>}
+    {locationId === 'academy' && <>
+      <Observer playerRef={playerRef} position={[-8, 0, -3]} character="cadet" />
+      <Observer playerRef={playerRef} position={[8, 0, -4]} character="cadet" />
+    </>}
+    {visibleCharacters.map((interaction) =>
+      <Observer key={interaction.id} playerRef={playerRef} position={interaction.position} character={interaction.characterId!} />
+    )}
     {activeTarget && <mesh position={[activeTarget.position[0], 0.018, activeTarget.position[2]]} rotation={[-Math.PI / 2, 0, 0]}>
       <ringGeometry args={[activeTarget.radius * 0.72, activeTarget.radius * 0.82, 32]} />
       <meshBasicMaterial color={activeTarget.kind === 'zone' ? '#d7c994' : '#a5d8cc'} transparent opacity={0.74} />

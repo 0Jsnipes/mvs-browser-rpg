@@ -30,3 +30,21 @@ export function createGameInput(): GameInputState {
     resetPlayerQueued: false,
   }
 }
+
+export interface CameraOrbit {
+  yaw: number
+  pitch: number
+  locked: boolean
+}
+
+export function readCameraOrbit(orbit: CameraOrbit, input: GameInputState) {
+  // Some browsers dispatch a large synthetic recenter movement before
+  // pointerlockchange. Discard it on acquisition and after a menu closes.
+  if (input.pointerLocked && orbit.locked) {
+    orbit.yaw -= input.mouseDeltaX * 0.0025
+    orbit.pitch = Math.max(0.08, Math.min(0.88, orbit.pitch + input.mouseDeltaY * 0.0018))
+  }
+  orbit.locked = input.pointerLocked
+  input.mouseDeltaX = 0
+  input.mouseDeltaY = 0
+}

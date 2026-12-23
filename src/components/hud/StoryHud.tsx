@@ -43,7 +43,7 @@ export function StoryHud({ onActivate, onOpenSystem }: { onActivate: () => void;
     <div className="story-reticle" aria-hidden="true"><i /><i /><i /><i /></div>
     <div className={`story-toast ${statusMessage ? 'visible' : ''}`} role="status" aria-live="polite">{statusMessage}</div>
 
-    {!pointerLocked && <div className="story-entry-overlay"><div className="story-entry-card">
+    {!pointerLocked && !activeOverlay && <div className="story-entry-overlay"><div className="story-entry-card">
       <span className="story-chapter-mark">{chapterNumber}</span>
       <small>MY VAMPIRE SYSTEM // {chapter?.title.toUpperCase() ?? 'STORY'}</small>
       <h1>{mission?.title ?? 'Chapter complete'}</h1>

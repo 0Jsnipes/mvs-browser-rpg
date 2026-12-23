@@ -1,7 +1,7 @@
 import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useMemo, useRef, type RefObject } from 'react'
-import { Color, Vector3, type Group, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
+import { Color, type Group, type Mesh } from 'three'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { trainingDummy } from '../../content/characters/trainingDummy'
 import { academyInstructor } from '../../content/characters/instructor'
@@ -12,11 +12,16 @@ import { TrainingDummy } from '../characters/TrainingDummy'
 import { Instructor } from '../characters/Instructor'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
 import { CombatEngine } from '../combat/CombatEngine'
-import { cameraRelativeDirection } from './controls'
-import type { GameInputState } from './input'
+import { angleTo, cameraRelativeDirection, forwardAt, heading, turnTo } from './controls'
+import { resetOpponent } from './resetOpponent'
+import { createFollowCamera } from './followCamera'
+import type { CharacterRig } from '../characters/modelScene'
+import { poseFighter, animateImpact } from '../characters/motion'
+import { Impact } from '../characters/Impact'
+import { readCameraOrbit, type GameInputState } from './input'
 import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
 import { StoryWorld } from './StoryWorld'
-import { GAMEPLAY_PACING } from './pacing'
+import { GAMEPLAY_PACING, combatFrame } from './pacing'
 import { getStoryChapter } from '../../content/story/chapters'
 import { getActiveStoryMission, getActiveStoryObjective } from '../story/StoryEngine'
 import { StoryEnvironment } from '../world/StoryEnvironment'
@@ -66,19 +71,12 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const enemyBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
   const enemyVisual = useRef<Group | null>(null)
-  const leftArm = useRef<Object3D | null>(null)
-  const rightArm = useRef<Object3D | null>(null)
-  const leftLeg = useRef<Object3D | null>(null)
-  const rightLeg = useRef<Object3D | null>(null)
+  const playerRig = useRef<CharacterRig | null>(null)
+  const enemyRig = useRef<CharacterRig | null>(null)
   const dodgeGlow = useRef<Mesh | null>(null)
   const enemyTelegraph = useRef<Mesh | null>(null)
-  const enemyChestMaterial = useRef<MeshStandardMaterial | null>(null)
-  const trackedEnemyMaterial = useRef<MeshStandardMaterial | null>(null)
-  const enemyBaseColor = useRef(new Color('#a37b51'))
-  const enemyBaseEmissive = useRef(new Color('#000000'))
-  const enemyBaseEmissiveIntensity = useRef(0)
-  const enemyFlashColor = useMemo(() => new Color('#fff0be'), [])
-  const enemyFlashEmissive = useMemo(() => new Color('#803d19'), [])
+  const enemyImpact = useRef<Group | null>(null)
+  const playerImpact = useRef<Group | null>(null)
   const combat = useMemo(
     () => new CombatEngine(basicMeleeAttacks, { enemyMaxHealth: storyOpponent.maxHealth }),
     [storyOpponent.maxHealth],
@@ -91,28 +89,24 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const lastHudUpdate = useRef(0)
   const lastInteractionUpdate = useRef(0)
   const lastMessageUntil = useRef(0)
-  const cameraYaw = useRef(0)
-  const cameraPitch = useRef(0.27)
-  const pauseStartedAt = useRef<number | null>(null)
-  const totalPausedMs = useRef(0)
-  const cameraPosition = useMemo(() => new Vector3(), [])
-  const cameraTarget = useMemo(() => new Vector3(), [])
+  const orbit = useRef({ yaw: 0, pitch: 0.27, locked: false })
+  const combatTime = useRef(0)
+  const followCamera = useMemo(() => createFollowCamera(), [])
   const sunTint = useMemo(() => new Color('#ffd9a0'), [])
   const { camera } = useThree()
   const setEnemyIntent = useGameStore((state) => state.setEnemyIntent)
   const simulationPaused = useGameStore((state) => state.activeOverlay !== null)
 
-  useFrame((_, delta) => {
-    const wallNow = performance.now()
+  useFrame((_, elapsed) => {
     if (simulationPaused) {
-      if (pauseStartedAt.current === null) pauseStartedAt.current = wallNow
+      orbit.current.locked = false
+      if (!storyEncounter && useGameStore.getState().activeOverlay === 'dialogue' && playerVisual.current) {
+        const position = playerBody.current?.translation()
+        const [x, , z] = academyInstructor.position
+        if (position) playerVisual.current.rotation.y = heading(x - position.x, z - position.z, playerVisual.current.rotation.y)
+      }
       return
     }
-    if (pauseStartedAt.current !== null) {
-      totalPausedMs.current += wallNow - pauseStartedAt.current
-      pauseStartedAt.current = null
-    }
-    const now = wallNow - totalPausedMs.current
     const input = inputRef.current
     const player = playerBody.current
     const enemy = enemyBody.current
@@ -120,6 +114,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     const enemyPosition = enemy?.translation()
 
     if (!player || !enemy || !playerPosition || !enemyPosition) return
+    const { delta, velocityScale } = combatFrame(elapsed)
+    combatTime.current += delta * 1000
+    const now = combatTime.current
 
     if (now - lastInteractionUpdate.current >= 140) {
       lastInteractionUpdate.current = now
@@ -130,16 +127,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       useGameStore.getState().setInstructorInRange(distance <= academyInstructor.interactionRange)
     }
 
-    cameraYaw.current -= input.mouseDeltaX * 0.0025
-    cameraPitch.current = Math.max(
-      0.08,
-      Math.min(0.88, cameraPitch.current + input.mouseDeltaY * 0.0018),
-    )
-    input.mouseDeltaX = 0
-    input.mouseDeltaY = 0
-
-    const movement = cameraRelativeDirection(input.keys, cameraYaw.current)
-    const baseForward = { x: -Math.sin(cameraYaw.current), z: -Math.cos(cameraYaw.current) }
+    readCameraOrbit(orbit.current, input)
+    const movement = cameraRelativeDirection(input.keys, orbit.current.yaw)
+    const baseForward = forwardAt(orbit.current.yaw)
     const currentSnapshot = combat.getSnapshot(now)
 
     if (input.dodgeQueued) {
@@ -171,7 +161,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     const grounded = playerPosition.y <= 1.04 && player.linvel().y <= 0.25
     const dodgeDirection = snapshot.dodgeDirection
     const movementDirection = snapshot.dodgeActive ? dodgeDirection : movement
-    const movementSpeed = snapshot.dodgeActive ? GAMEPLAY_PACING.dodgeSpeed : GAMEPLAY_PACING.combatWalkSpeed
+    const movementSpeed = (snapshot.dodgeActive ? GAMEPLAY_PACING.dodgeSpeed : GAMEPLAY_PACING.combatWalkSpeed) * velocityScale
     const playerVelocity = player.linvel()
     const isPlayerAlive = snapshot.playerActionState !== 'dead'
     player.setLinvel({
@@ -181,62 +171,39 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     }, true)
 
     if (playerVisual.current) {
-      if (Math.hypot(movement.x, movement.z) > 0.05) {
-        const wantedYaw = Math.atan2(-movement.x, -movement.z)
-        const angleDelta = Math.atan2(
-          Math.sin(wantedYaw - playerVisual.current.rotation.y),
-          Math.cos(wantedYaw - playerVisual.current.rotation.y),
-        )
-        playerVisual.current.rotation.y += angleDelta * Math.min(1, delta * GAMEPLAY_PACING.characterTurnSpeed)
+      const visual = playerVisual.current
+      if (isPlayerAlive) {
+        const rate = snapshot.dodgeActive ? 28 : GAMEPLAY_PACING.characterTurnSpeed
+        // Start a standing attack toward the reticle, including after a
+        // backward dodge. Moving strikes continue to follow actual movement.
+        const aim = snapshot.playerActionState === 'startup' && !movementDirection.x && !movementDirection.z
+          ? baseForward : movementDirection
+        visual.rotation.y = turnTo(visual.rotation.y, aim.x, aim.z, delta, rate)
       }
-      playerVisual.current.position.y = -0.92 + (grounded && Math.hypot(movement.x, movement.z) > 0.05
-        ? Math.max(0, Math.sin(now * 0.009)) * 0.03
-        : 0)
-      playerVisual.current.rotation.z = snapshot.dodgeActive ? 0.3 : 0
+      poseFighter(visual, playerRig.current, {
+        phase: snapshot.playerActionState,
+        attack: snapshot.currentAttackId,
+        moving: Math.hypot(movement.x, movement.z) > 0.05,
+        airborne: !grounded,
+        dodging: snapshot.dodgeActive,
+        hit: now < playerHitUntil.current,
+      }, now, delta)
     }
-
-    const attackingArm = snapshot.playerActionState === 'startup'
-      ? 0.35
-      : snapshot.playerActionState === 'active'
-        ? -1.18
-        : snapshot.playerActionState === 'recovery'
-          ? -0.18
-          : snapshot.playerActionState === 'stagger'
-            ? 0.65
-            : 0
-    const walking = Math.hypot(movement.x, movement.z) > 0.05 && isPlayerAlive && !snapshot.dodgeActive
-    const stride = walking ? Math.sin(now * 0.007) * 0.34 : 0
-    const rightArmTarget = attackingArm || stride * 0.45
-    const leftArmTarget = snapshot.currentAttackId === 'light-two' || snapshot.currentAttackId === 'light-three'
-      ? attackingArm
-      : -stride * 0.45
-    if (rightArm.current) rightArm.current.rotation.x += (rightArmTarget - rightArm.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
-    if (leftArm.current) {
-      leftArm.current.rotation.x += (leftArmTarget - leftArm.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
-    }
-    if (leftLeg.current) leftLeg.current.rotation.x += (stride - leftLeg.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
-    if (rightLeg.current) rightLeg.current.rotation.x += (-stride - rightLeg.current.rotation.x) * Math.min(1, delta * GAMEPLAY_PACING.armFollowSpeed)
     if (dodgeGlow.current) dodgeGlow.current.visible = snapshot.dodgeActive
-    if (now < playerHitUntil.current && playerVisual.current) {
-      playerVisual.current.scale.set(1.035, 0.96, 1.035)
-    } else if (playerVisual.current) {
-      playerVisual.current.scale.set(1, 1, 1)
-    }
 
     const toEnemyX = enemyPosition.x - playerPosition.x
     const toEnemyZ = enemyPosition.z - playerPosition.z
     const playerEnemyDistance = Math.hypot(toEnemyX, toEnemyZ)
     if (snapshot.playerActionState === 'active' && playerEnemyDistance > 0) {
-      const targetX = toEnemyX / playerEnemyDistance
-      const targetZ = toEnemyZ / playerEnemyDistance
-      const forwardX = -Math.sin(playerVisual.current?.rotation.y ?? 0)
-      const forwardZ = -Math.cos(playerVisual.current?.rotation.y ?? 0)
-      const dot = Math.max(-1, Math.min(1, forwardX * targetX + forwardZ * targetZ))
-      const cross = forwardX * targetZ - forwardZ * targetX
-      const angle = Math.atan2(cross, dot)
+      const angle = angleTo(playerVisual.current?.rotation.y ?? 0, toEnemyX, toEnemyZ)
       const hit = combat.tryPlayerHit(playerEnemyDistance, angle, now)
       if (hit?.applied) {
         enemyHitUntil.current = now + 260
+        enemyImpact.current?.position.set(
+          enemyPosition.x - toEnemyX / playerEnemyDistance * 0.35,
+          enemyPosition.y + 0.45,
+          enemyPosition.z - toEnemyZ / playerEnemyDistance * 0.35,
+        )
         useGameStore.getState().setStatusMessage(`${snapshot.currentAttackLabel ?? 'STRIKE'} • ${hit.amount} DAMAGE`)
         lastMessageUntil.current = now + 1100
       }
@@ -262,17 +229,14 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         enemyBrain.current.phase = 'idle'
         setEnemyIntent('idle')
       }
+      if (enemyTelegraph.current) enemyTelegraph.current.visible = false
       if (enemyVisual.current) {
-        enemyVisual.current.rotation.z += (-1.22 - enemyVisual.current.rotation.z) * Math.min(1, delta * 5)
+        poseFighter(enemyVisual.current, enemyRig.current, { phase: 'dead', opponent: true, moving: false }, now, delta)
       }
     } else {
       if (enemyDisabled.current) {
-        enemy.setEnabled(true)
-        enemy.setTranslation({ x: 0, y: 0.94, z: -2.0 }, true)
-        enemy.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true)
-        enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        resetOpponent(enemy, enemyVisual.current, playerPosition)
         enemyDisabled.current = false
-        if (enemyVisual.current) enemyVisual.current.rotation.set(0, 0, 0)
       }
 
       const toPlayerX = playerPosition.x - enemyPosition.x
@@ -281,7 +245,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       const brain = enemyBrain.current
       const desiredStopDistance = storyOpponent.meleeRange + 0.45
       if (enemyVisual.current && distance > 0.05) {
-        enemyVisual.current.rotation.y = Math.atan2(-toPlayerX, -toPlayerZ)
+        enemyVisual.current.rotation.y = heading(toPlayerX, toPlayerZ)
       }
 
       if (!input.pointerLocked) {
@@ -302,7 +266,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         if (distance <= storyOpponent.meleeRange + 0.45) {
           const damage = combat.damagePlayer(storyOpponent.attackDamage, now)
           if (damage.applied) {
-            playerHitUntil.current = now + 270
+            playerHitUntil.current = now + 260
+            playerImpact.current?.position.set(playerPosition.x, playerPosition.y + 0.5, playerPosition.z)
+            if (damage.targetHealth === 0 && document.pointerLockElement) document.exitPointerLock()
             useGameStore.getState().setStatusMessage(`YOU ARE HIT • ${damage.amount} DAMAGE`)
             lastMessageUntil.current = now + 1100
           } else if (combat.getSnapshot(now).playerInvulnerable) {
@@ -324,7 +290,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       const canPursue = input.pointerLocked && brain.phase === 'idle' && distance > desiredStopDistance
       const pursuitX = canPursue && distance > 0 ? (toPlayerX / distance) * storyOpponent.pursuitSpeed : 0
       const pursuitZ = canPursue && distance > 0 ? (toPlayerZ / distance) * storyOpponent.pursuitSpeed : 0
-      enemy.setLinvel({ x: pursuitX, y: enemyVelocity.y, z: pursuitZ }, true)
+      enemy.setLinvel({ x: pursuitX * velocityScale, y: enemyVelocity.y, z: pursuitZ * velocityScale }, true)
 
       if (enemyTelegraph.current) {
         const windingUp = brain.phase === 'windup'
@@ -332,21 +298,13 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         enemyTelegraph.current.rotation.y += delta * 0.9
         enemyTelegraph.current.scale.setScalar(windingUp ? 1.15 + Math.sin(now * 0.008) * 0.1 : 1)
       }
-      if (enemyChestMaterial.current) {
-        if (trackedEnemyMaterial.current !== enemyChestMaterial.current) {
-          trackedEnemyMaterial.current = enemyChestMaterial.current
-          enemyBaseColor.current.copy(enemyChestMaterial.current.color)
-          enemyBaseEmissive.current.copy(enemyChestMaterial.current.emissive)
-          enemyBaseEmissiveIntensity.current = enemyChestMaterial.current.emissiveIntensity
-        }
-        const flash = now < enemyHitUntil.current
-        enemyChestMaterial.current.color.copy(flash ? enemyFlashColor : enemyBaseColor.current)
-        enemyChestMaterial.current.emissive.copy(flash ? enemyFlashEmissive : enemyBaseEmissive.current)
-        enemyChestMaterial.current.emissiveIntensity = flash ? 0.85 : enemyBaseEmissiveIntensity.current
-      }
       if (enemyVisual.current) {
-        const pulse = now < enemyHitUntil.current ? 1 + Math.sin(now * 0.055) * 0.035 : 1
-        enemyVisual.current.scale.set(pulse, pulse, pulse)
+        poseFighter(enemyVisual.current, enemyRig.current, {
+          phase: brain.phase,
+          moving: canPursue,
+          opponent: true,
+          hit: now < enemyHitUntil.current,
+        }, now, delta)
       }
     }
 
@@ -356,11 +314,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       enemyBrain.current = { phase: 'idle', phaseEndsAt: 0, nextAttackAt: now + 900 }
       setEnemyIntent('idle')
       enemyDisabled.current = false
-      enemy.setEnabled(true)
-      enemy.setTranslation({ x: 0, y: 0.94, z: -2.0 }, true)
-      enemy.setRotation({ x: 0, y: 1, z: 0, w: 0 }, true)
-      enemy.setLinvel({ x: 0, y: 0, z: 0 }, true)
-      if (enemyVisual.current) enemyVisual.current.rotation.set(0, 0, 0)
+      enemyHitUntil.current = 0
+      resetOpponent(enemy, enemyVisual.current, playerPosition)
+      if (enemyTelegraph.current) enemyTelegraph.current.visible = false
       useGameStore.getState().setStatusMessage(storyEncounter ? `${storyOpponent.displayName.toUpperCase()} RESET` : 'TRAINING DUMMY RESET')
       lastMessageUntil.current = now + 850
     }
@@ -368,6 +324,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     if (input.resetPlayerQueued) {
       input.resetPlayerQueued = false
       combat.resetPlayer()
+      playerHitUntil.current = 0
+      orbit.current.yaw = 0
+      orbit.current.pitch = 0.27
       player.setTranslation({ x: 0, y: 0.98, z: playerSpawnZ }, true)
       player.setLinvel({ x: 0, y: 0, z: 0 }, true)
       if (playerVisual.current) playerVisual.current.rotation.set(0, 0, 0)
@@ -375,16 +334,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       lastMessageUntil.current = now + 850
     }
 
-    cameraTarget.set(playerPosition.x, playerPosition.y + 0.36, playerPosition.z)
-    const cameraDistance = storyEncounter ? 5.2 : 7.2
-    const pitch = cameraPitch.current
-    cameraPosition.set(
-      playerPosition.x + Math.sin(cameraYaw.current) * Math.cos(pitch) * cameraDistance,
-      playerPosition.y + 1.2 + Math.sin(pitch) * cameraDistance,
-      playerPosition.z + Math.cos(cameraYaw.current) * Math.cos(pitch) * cameraDistance,
-    )
-    camera.position.lerp(cameraPosition, 1 - Math.exp(-GAMEPLAY_PACING.cameraFollowSpeed * delta))
-    camera.lookAt(cameraTarget)
+    followCamera(camera, playerPosition, orbit.current.yaw, orbit.current.pitch, storyEncounter ? storyLocationId : 'yard', delta)
+    animateImpact(enemyImpact.current, enemyHitUntil.current - now, orbit.current.yaw)
+    animateImpact(playerImpact.current, playerHitUntil.current - now, orbit.current.yaw)
 
     if (now >= lastMessageUntil.current && useGameStore.getState().statusMessage) {
       useGameStore.getState().setStatusMessage('')
@@ -415,18 +367,17 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         shadow-bias={-0.0002}
       />
       {storyEncounter
-        ? <StoryEnvironment locationId={storyLocationId} activeTargetId={null} />
+        ? <StoryEnvironment playerRef={playerBody} locationId={storyLocationId} activeTargetId={null} />
         : <AcademyYard />}
+      <Impact effectRef={enemyImpact} color="#ffb85a" />
+      <Impact effectRef={playerImpact} color="#f4465b" />
       <Suspense fallback={null}>
         <Physics gravity={[0, -9.81, 0]} colliders={false} paused={simulationPaused}>
           {storyEncounter ? <StoryCombatBounds /> : <AcademyYardColliders />}
           <PlayerCharacter
             bodyRef={playerBody}
             visualRef={playerVisual}
-          leftArmRef={leftArm}
-          rightArmRef={rightArm}
-          leftLegRef={leftLeg}
-          rightLegRef={rightLeg}
+            rigRef={playerRig}
             dodgeGlowRef={dodgeGlow}
             spawnPosition={[0, 0.98, playerSpawnZ]}
           />
@@ -434,10 +385,10 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
             bodyRef={enemyBody}
             visualRef={enemyVisual}
             telegraphRef={enemyTelegraph}
-            chestMaterialRef={enemyChestMaterial}
+            rigRef={enemyRig}
             modelId={storyOpponent.modelId}
           />
-          {!storyEncounter && <Instructor />}
+          {!storyEncounter && <Instructor playerRef={playerBody} />}
         </Physics>
       </Suspense>
     </>

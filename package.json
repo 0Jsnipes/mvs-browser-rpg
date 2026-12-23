@@ -10,7 +10,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "assets:characters": "node scripts/generate-character-models.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "standalone": "node scripts/standalone.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

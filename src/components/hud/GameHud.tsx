@@ -3,7 +3,7 @@ import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
 import { getStoryChapter } from '../../content/story/chapters'
-import { getActiveStoryMission } from '../../game/story/StoryEngine'
+import { getActiveStoryMission, getActiveStoryObjective } from '../../game/story/StoryEngine'
 import { StoryHud } from './StoryHud'
 import './GameHud.css'
 
@@ -59,7 +59,9 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
   const story = useProgressStore((state) => state.story)
   const chapter = getStoryChapter(story.chapterId)
   const storyMission = chapter ? getActiveStoryMission(chapter, story) : null
-  const storyCombat = !developerArena && storyMission?.activity === 'combat'
+  const objective = chapter ? getActiveStoryObjective(chapter, story) : null
+  const storyCombat = !developerArena && storyMission?.activity === 'combat' && objective?.event.kind === 'combatCompleted'
+  const targetName = storyCombat ? storyMission?.combatEncounter?.displayName : null
   const questStates = useProgressStore((state) => state.developerArena.quests)
   const trackedQuest = academyTrainingQuests.find((quest) => questStates[quest.id]?.status === 'active')
     ?? academyTrainingQuests.find((quest) => quest.prerequisites?.length && questStates[quest.id]?.status === 'available')
@@ -86,8 +88,8 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
         <div className="academy-mark">
           <div className="academy-mark-icon" aria-hidden="true"><span /></div>
           <div>
-            <p className="eyebrow">MVS / FIELD TEST 01</p>
-            <p className="academy-name">THE ACADEMY</p>
+            <p className="eyebrow">MVS / {storyCombat ? 'CAMPAIGN' : 'TRAINING'}</p>
+            <p className="academy-name">{storyCombat ? storyMission?.locationId.replaceAll('-', ' ').toUpperCase() : 'THE ACADEMY'}</p>
           </div>
         </div>
         <div className="instance-tag"><span className="live-dot" /> SOLO INSTANCE <i /> {storyCombat ? 'STORY COMBAT' : 'DEVELOPER ARENA'}</div>
@@ -98,7 +100,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
         <div className="card-heading">
           <div>
             <p className="eyebrow">TARGET // 001</p>
-            <h1>SPARRING CONSTRUCT</h1>
+            <h1>{targetName?.toUpperCase() ?? 'SPARRING CONSTRUCT'}</h1>
           </div>
           <span className={`enemy-state state-${enemyActionState === 'dead' ? 'dead' : enemyIntent}`}>
             {dummyLabel}
@@ -110,9 +112,17 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
         </button>
       </section>
 
-      {trackedQuest && trackedObjective && (
+      {storyCombat && objective && (
+        <aside className="quest-tracker" aria-label="Story objective">
+          <div><span>MISSION</span></div>
+          <h3>{storyMission?.title}</h3>
+          <p>{objective.description}</p>
+        </aside>
+      )}
+
+      {developerArena && trackedQuest && trackedObjective && (
         <aside className="quest-tracker" aria-label="Tracked quest">
-          <div><span>{trackedProgress?.status === 'active' ? 'ACTIVE OBJECTIVE' : 'NEXT OBJECTIVE'}</span><b>PROTOTYPE</b></div>
+          <div><span>{trackedProgress?.status === 'active' ? 'ACTIVE OBJECTIVE' : 'NEXT OBJECTIVE'}</span><b>ARENA</b></div>
           <h3>{trackedQuest.title}</h3>
           <p>{trackedObjective.description}</p>
         </aside>
@@ -146,7 +156,6 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
           </span>
           {queuedInput && <span className="queued-readout">NEXT <b>{queuedInput.toUpperCase()}</b></span>}
         </div>
-        {playerHealth <= 0 && <button className="restore-button" data-ui onClick={onResetPlayer}>RESTORE TRAINEE</button>}
       </section>
 
       <section className="action-tray" aria-label="Combat controls">
@@ -169,7 +178,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
         {enemyActionState === 'dead' && <span className="defeat-hint">TARGET DOWN · RESET TO RETRY</span>}
       </aside>
 
-      {developerArena && (
+      {developerArena && !pointerLocked && playerHealth > 0 && (
         <aside className="developer-panel" data-ui>
           <div className="developer-heading"><span>DEV ARENA</span><b>~ / CLOSE</b></div>
           <p>ABILITY TEST CHAMBER <i>PHASE 01</i></p>
@@ -183,11 +192,24 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
         <span />{statusMessage}
       </div>
 
-      {!pointerLocked && (
+      {playerHealth <= 0 && !activeOverlay && (
+        <div className="focus-overlay" data-ui>
+          <div className="focus-card">
+            <p className="eyebrow">MVS // COMBAT</p>
+            <h2>DEFEATED</h2>
+            <p className="focus-copy">Return to the fight with full vitality and stamina.</p>
+            <button className="focus-enter" data-ui type="button" onClick={() => { onResetPlayer(); onActivate() }}>
+              <kbd>CLICK</kbd><span>TO RECOVER</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!pointerLocked && playerHealth > 0 && !activeOverlay && (
         <div className="focus-overlay">
           <div className="focus-card">
             <div className="focus-crest">M</div>
-            <p className="eyebrow">MVS // COMBAT FIELD TEST</p>
+            <p className="eyebrow">MVS // COMBAT</p>
             <h2>{storyCombat ? 'ENTER COMBAT' : 'ENTER THE YARD'}</h2>
             <p className="focus-copy">{storyCombat ? storyMission?.title : 'A separate arena for combat testing.'}</p>
             <button className="focus-enter" data-ui type="button" onClick={onActivate}>
@@ -199,7 +221,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
       )}
 
       <footer className="hud-footer">
-        <span>MVS PROTOTYPE // BUILD 0.1.0</span>
+        <span>MVS // ACADEMY</span>
         <span>{storyCombat ? storyMission?.title.toUpperCase() : 'DEVELOPER ARENA'}</span>
         <button className="developer-toggle" data-ui type="button" onClick={() => useGameStore.getState().setDeveloperArena(!developerArena)}>
           {developerArena ? 'CLOSE LAB' : 'DEV LAB'} <kbd>~</kbd>

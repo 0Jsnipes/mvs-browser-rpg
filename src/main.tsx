@@ -1,10 +1,6 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// Keep the existing academy storyline, debug arena and its saves available.
+if (new URLSearchParams(location.search).has('academy')) {
+  void import('./academy')
+} else {
+  void import('./eclipse/index')
+}

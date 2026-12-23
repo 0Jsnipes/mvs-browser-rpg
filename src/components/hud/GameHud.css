@@ -124,7 +124,6 @@
 .action-state.state-stagger i, .action-state.state-dead i { background: #d27668; }
 .queued-readout { color: rgba(238, 233, 220, .47); font: 8px Consolas, 'Courier New', monospace; letter-spacing: .1em; }
 .queued-readout b { color: var(--gold); }
-.restore-button { pointer-events: auto; width: 100%; margin-top: 11px; padding: 8px; border: 1px solid rgba(226, 158, 126, .6); color: #f1c5aa; background: rgba(123, 56, 45, .25); font: 500 9px Consolas, 'Courier New', monospace; letter-spacing: .14em; cursor: pointer; }
 
 .action-tray { z-index: 3; left: 50%; bottom: 26px; width: 400px; transform: translateX(-50%); }
 .action-slots { display: flex; gap: 6px; }
