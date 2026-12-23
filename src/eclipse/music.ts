@@ -36,7 +36,7 @@ function tone(
   signal.stop(t + duration + 0.02)
 }
 function music() {
-  if (!audio || muted || audio.state !== 'running') return
+  if (document.hidden || !audio || muted || audio.state !== 'running') return
   if (next < audio.currentTime) next = audio.currentTime + 0.015
   while (next < audio.currentTime + 0.18) {
     const combat = theme === 'fight'

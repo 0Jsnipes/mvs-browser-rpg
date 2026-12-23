@@ -1,4 +1,5 @@
 import type { AttackInput } from '../combat/types'
+import { cameraRelativeDirection, forwardAt } from './controls'
 
 export interface GameInputState {
   keys: {
@@ -7,6 +8,7 @@ export interface GameInputState {
     left: boolean
     right: boolean
   }
+  stick: { x: number; z: number }
   pointerLocked: boolean
   mouseDeltaX: number
   mouseDeltaY: number
@@ -20,6 +22,7 @@ export interface GameInputState {
 export function createGameInput(): GameInputState {
   return {
     keys: { forward: false, backward: false, left: false, right: false },
+    stick: { x: 0, z: 0 },
     pointerLocked: false,
     mouseDeltaX: 0,
     mouseDeltaY: 0,
@@ -28,6 +31,34 @@ export function createGameInput(): GameInputState {
     pendingAttacks: [],
     resetEnemyQueued: false,
     resetPlayerQueued: false,
+  }
+}
+
+// Menu transitions cancel held actions but must not swallow a requested
+// recovery or target reset queued for the first unpaused simulation step.
+export function setInputActive(input: GameInputState, active: boolean) {
+  input.pointerLocked = active
+  if (active) return
+  input.keys = { forward: false, backward: false, left: false, right: false }
+  input.stick.x = input.stick.z = 0
+  input.mouseDeltaX = input.mouseDeltaY = 0
+  input.jumpQueued = input.dodgeQueued = false
+  input.pendingAttacks.length = 0
+}
+
+export function readMovement(input: GameInputState, yaw: number) {
+  if (!input.pointerLocked) return { x: 0, z: 0 }
+  const { x, z } = input.stick
+  const length = Math.hypot(x, z)
+  if (length <= 0.12) return cameraRelativeDirection(input.keys, yaw)
+
+  // Stick-down is positive Z in screen space. Preserve the analog speed
+  // between the central dead zone and the circular edge of the stick.
+  const forward = forwardAt(yaw)
+  const scale = Math.min(1, (length - 0.12) / 0.88) / length
+  return {
+    x: (-forward.x * z - forward.z * x) * scale,
+    z: (-forward.z * z + forward.x * x) * scale,
   }
 }
 

@@ -7,13 +7,14 @@ import { storyInteractions } from '../../content/story/interactions'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
+import type { CharacterAnimationState } from '../characters/characterRegistry'
 import { getActiveStoryMission, getActiveStoryObjective, getStoryTimedObjectives } from '../story/StoryEngine'
-import { cameraRelativeDirection, heading, turnTo } from './controls'
+import { heading, turnTo } from './controls'
 import { createFollowCamera } from './followCamera'
 import type { CharacterRig } from '../characters/modelScene'
 import { poseFighter } from '../characters/motion'
-import { GAMEPLAY_PACING } from './pacing'
-import { readCameraOrbit, type GameInputState } from './input'
+import { approachHorizontalVelocity, GAMEPLAY_PACING } from './pacing'
+import { readCameraOrbit, readMovement, type GameInputState } from './input'
 import { StoryEnvironment } from '../world/StoryEnvironment'
 import type { StoryObjectiveDefinition } from '../story/types'
 
@@ -37,6 +38,8 @@ interface StoryWorldProps {
 export function StoryWorld({ inputRef }: StoryWorldProps) {
   const playerBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
+  const obstacles = useRef<Group | null>(null)
+  const playerAnimationState = useRef<CharacterAnimationState>('idle')
   const playerRig = useRef<CharacterRig | null>(null)
   const dodgeGlow = useRef<Mesh | null>(null)
   const lastInteractionUpdate = useRef(0)
@@ -46,6 +49,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
   const followCamera = useMemo(() => createFollowCamera(), [])
   const sunlight = useMemo(() => new Color('#f2dcae'), [])
   const { camera } = useThree()
+  const shadowSize = window.matchMedia('(pointer: coarse)').matches ? 768 : 1024
   const story = useProgressStore((state) => state.story)
   const chapter = getStoryChapter(story.chapterId)
   const activeMission = chapter ? getActiveStoryMission(chapter, story) : null
@@ -90,17 +94,25 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     input.jumpQueued = input.dodgeQueued = input.resetEnemyQueued = false
 
     readCameraOrbit(orbit.current, input)
-    const movement = input.pointerLocked ? cameraRelativeDirection(input.keys, orbit.current.yaw) : { x: 0, z: 0 }
+    const movement = readMovement(input, orbit.current.yaw)
+    const moving = Math.hypot(movement.x, movement.z) > 0.05
+    playerAnimationState.current = moving ? 'walk' : 'idle'
     const velocity = player.linvel()
+    const horizontalVelocity = approachHorizontalVelocity(
+      { x: velocity.x, z: velocity.z },
+      { x: movement.x * GAMEPLAY_PACING.storyWalkSpeed, z: movement.z * GAMEPLAY_PACING.storyWalkSpeed },
+      GAMEPLAY_PACING.movementAcceleration,
+      delta,
+    )
     player.setLinvel({
-      x: movement.x * GAMEPLAY_PACING.storyWalkSpeed,
+      x: horizontalVelocity.x,
       y: velocity.y,
-      z: movement.z * GAMEPLAY_PACING.storyWalkSpeed,
+      z: horizontalVelocity.z,
     }, true)
     if (playerVisual.current) {
       const visual = playerVisual.current
       visual.rotation.y = turnTo(visual.rotation.y, movement.x, movement.z, delta, GAMEPLAY_PACING.characterTurnSpeed)
-      poseFighter(visual, playerRig.current, { phase: 'idle', moving: Math.hypot(movement.x, movement.z) > 0.05 }, performance.now(), delta)
+      poseFighter(visual, playerRig.current, { phase: 'idle', moving }, performance.now(), delta)
     }
 
     if (performance.now() - lastInteractionUpdate.current >= 120) {
@@ -138,7 +150,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
       }
     }
 
-    followCamera(camera, playerPosition, orbit.current.yaw, orbit.current.pitch, activeLocationId, delta)
+    followCamera(camera, playerPosition, orbit.current.yaw, orbit.current.pitch, activeLocationId, delta, obstacles.current)
   })
 
   return <>
@@ -146,8 +158,8 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     <fog attach="fog" args={['#aeb9b4', 24, 48]} />
     <ambientLight intensity={1.55} color="#d9dfd8" />
     <hemisphereLight args={['#e4ece6', '#59615b', 1.1]} />
-    <directionalLight castShadow position={[-7, 12, 5]} intensity={2.5} color={sunlight} shadow-mapSize-width={1024} shadow-mapSize-height={1024} />
-    <StoryEnvironment playerRef={playerBody} locationId={activeLocationId} activeTargetId={activeTarget?.id ?? null} />
+    <directionalLight castShadow position={[-7, 12, 5]} intensity={2.5} color={sunlight} shadow-mapSize-width={shadowSize} shadow-mapSize-height={shadowSize} />
+    <StoryEnvironment obstacleRef={obstacles} playerBodyRef={playerBody} locationId={activeLocationId} activeTargetId={activeTarget?.id ?? null} />
     <Suspense fallback={null}>
       <Physics gravity={[0, -9.81, 0]} colliders={false} paused={simulationPaused}>
         <RigidBody type="fixed" colliders={false}>
@@ -162,6 +174,7 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
           visualRef={playerVisual}
           rigRef={playerRig}
           dodgeGlowRef={dodgeGlow}
+          animationStateRef={playerAnimationState}
           spawnPosition={[0, 0.98, 2.2]}
         />
       </Physics>

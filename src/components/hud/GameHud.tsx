@@ -1,3 +1,5 @@
+import { modalTrigger } from './touch'
+import { AcademyNavigation } from './AcademyNavigation'
 import type { CSSProperties } from 'react'
 import { useGameStore } from '../../stores/gameStore'
 import { useProgressStore } from '../../stores/progressStore'
@@ -83,7 +85,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
   if (!developerArena && !storyCombat) return <StoryHud onActivate={onActivate} onOpenSystem={onOpenSystem} />
 
   return (
-    <div className={`hud ${pointerLocked ? 'hud-locked' : ''}`}>
+    <div inert={!!activeOverlay} className={`hud ${pointerLocked ? 'hud-locked' : ''}`}>
       <header className="hud-header">
         <div className="academy-mark">
           <div className="academy-mark-icon" aria-hidden="true"><span /></div>
@@ -93,7 +95,7 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
           </div>
         </div>
         <div className="instance-tag"><span className="live-dot" /> SOLO INSTANCE <i /> {storyCombat ? 'STORY COMBAT' : 'DEVELOPER ARENA'}</div>
-        <button className="system-open" data-ui type="button" onClick={onOpenSystem}>VAMPIRE SYSTEM <kbd>TAB</kbd></button>
+        <button className="system-open" data-ui type="button" {...modalTrigger(onOpenSystem)}><span>Vampire </span>System <kbd>TAB</kbd></button>
       </header>
 
       <section className="enemy-card" aria-label="Enemy status">
@@ -199,8 +201,9 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
             <h2>DEFEATED</h2>
             <p className="focus-copy">Return to the fight with full vitality and stamina.</p>
             <button className="focus-enter" data-ui type="button" onClick={() => { onResetPlayer(); onActivate() }}>
-              <kbd>CLICK</kbd><span>TO RECOVER</span>
+              <span>Recover</span>
             </button>
+            <a className="academy-title" href={window.location.pathname} aria-label="Return to title">Title</a>
           </div>
         </div>
       )}
@@ -213,9 +216,10 @@ export function GameHud({ onActivate, onOpenSystem, onResetEnemy, onResetPlayer 
             <h2>{storyCombat ? 'ENTER COMBAT' : 'ENTER THE YARD'}</h2>
             <p className="focus-copy">{storyCombat ? storyMission?.title : 'A separate arena for combat testing.'}</p>
             <button className="focus-enter" data-ui type="button" onClick={onActivate}>
-              <kbd>CLICK</kbd><span>TO TAKE CONTROL</span>
+              <span>Take control</span>
             </button>
-            <div className="focus-footnote">ESC TO RELEASE · SOLO SESSION</div>
+            <div className="focus-footnote"><span className="desktop-help">ESC TO RELEASE · SOLO SESSION</span><span className="touch-help">Left stick to move · Swipe to look</span></div>
+            <AcademyNavigation onResetTarget={onResetEnemy} />
           </div>
         </div>
       )}

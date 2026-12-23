@@ -4,18 +4,21 @@ import type { Group, Mesh } from 'three'
 import type { RapierRigidBody } from '@react-three/rapier'
 import type { CharacterRig } from './modelScene'
 import { CharacterModel } from './CharacterModel'
+import { characterAssetRegistry, type CharacterAnimationState, type CharacterModelId } from './characterRegistry'
 
-type CombatModelId = 'dummy' | 'cadet' | 'vampire' | 'dalki'
+type CombatModelId = Extract<CharacterModelId, 'dummy' | 'cadet' | 'vampire' | 'dalki'>
 
 interface TrainingDummyProps {
   bodyRef: RefObject<RapierRigidBody | null>
   visualRef: RefObject<Group | null>
   telegraphRef: RefObject<Mesh | null>
   rigRef: RefObject<CharacterRig | null>
+  animationStateRef?: RefObject<CharacterAnimationState>
   modelId?: CombatModelId
 }
 
-export function TrainingDummy({ bodyRef, visualRef, telegraphRef, rigRef, modelId = 'dummy' }: TrainingDummyProps) {
+export function TrainingDummy({ bodyRef, visualRef, telegraphRef, rigRef, animationStateRef, modelId = 'dummy' }: TrainingDummyProps) {
+  const collider = characterAssetRegistry[modelId].collider
   return (
     <RigidBody
       ref={bodyRef}
@@ -25,13 +28,13 @@ export function TrainingDummy({ bodyRef, visualRef, telegraphRef, rigRef, modelI
       linearDamping={3}
       canSleep={false}
     >
-      <CapsuleCollider args={[0.48, 0.3]} />
+      <CapsuleCollider args={[collider.halfHeight, collider.radius]} />
       <group ref={visualRef} position={[0, -0.76, 0]} rotation={[0, Math.PI, 0]}>
         <mesh ref={telegraphRef} position={[0, modelId === 'dalki' ? 2.58 : 2.26, 0]} visible={false}>
           <torusGeometry args={[0.34, 0.045, 8, 24]} />
           <meshStandardMaterial color="#f0ad63" emissive="#9a461d" emissiveIntensity={1.4} />
         </mesh>
-        <CharacterModel character={modelId} rigRef={rigRef} />
+        <CharacterModel character={modelId} rigRef={rigRef} animationStateRef={animationStateRef} />
       </group>
     </RigidBody>
   )

@@ -1,0 +1,94 @@
+/* The look surface sits below both HUDs. The stick and combat buttons each
+   capture only their own pointer, so moving and striking can overlap. */
+.academy-look,
+.academy-stick,
+.academy-interact,
+.academy-actions {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.academy-look { inset: 0; z-index: 1; }
+.academy-stick {
+  bottom: calc(var(--safe-b) + 13px);
+  left: calc(var(--safe-l) + 12px);
+  display: grid;
+  width: clamp(88px, 27vmin, 136px);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #eed19a99;
+  background: radial-gradient(circle, #18171dcc 11%, #1413168c 59%, #bcb0a838 60%, #15131a73 64%);
+  box-shadow: 0 5px 18px #120f1559, inset 0 0 16px #21111aa6;
+}
+.academy-stick::before, .academy-stick::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  inset-block: 5%;
+  border-block: 5px solid #ead2a8ac;
+}
+.academy-stick::after { transform:rotate(90deg); }
+.academy-stick span {
+  width: 43%;
+  aspect-ratio: 1;
+  border-radius:50%;
+  border: 1px solid #ffe7bac2;
+  background: radial-gradient(circle at 35% 25%, #e9dcbc, #ac9564 70%);
+  box-shadow: 0 2px 6px #100e1696, 0 0 0 4px #f6eaab1c;
+  transform: translate(var(--dx, 0), var(--dz, 0));
+  pointer-events: none;
+}
+
+.academy-actions {
+  display:grid;
+  grid-template-columns: repeat(2,clamp(52px,15vmin,72px));
+  gap: 8px;
+  bottom: calc(var(--safe-b) + 4px);
+  right: calc(var(--safe-r) + 7px);
+  pointer-events: none;
+}
+.academy-actions button,
+.academy-interact {
+  color:#fff4df;
+  font: 700 11px/1.1 'Segoe UI',sans-serif;
+  letter-spacing: .025em;
+  background: #16151add;
+  border:1px solid #e9cd91ae;
+  box-shadow: inset 0 0 15px #c9b38a17, 0 2px 9px #16141b42;
+  pointer-events:auto;
+  touch-action:none;
+}
+.academy-actions button {
+  padding:0;
+  aspect-ratio:1;
+  border-radius:50%;
+  text-transform:capitalize;
+}
+.academy-actions .light { color: #25181c; background: #ebcf97; border-color:#fff4d7; }
+.academy-actions .heavy { background: #61232de6; border-color:#ef9c8ee0; }
+.academy-actions .dodge { border-color:#c2d8b4c9; }
+.academy-actions [aria-disabled="true"] { opacity:.55; }
+.academy-actions button:active,
+.academy-interact:active { transform:scale(.93); filter:brightness(1.35); }
+.academy-interact {
+  right: calc(var(--safe-r) + 5px);
+  bottom: calc(var(--safe-b) + 3vh);
+  padding:12px;
+  width:clamp(95px,37vw,185px);
+  min-height:52px;
+  font-size:14px;
+  line-height:1.25;
+  border-radius:6px;
+  color:#191219;
+  background:#f1d69f;
+  border-color:#fff1c6;
+}
+.academy-interact.instructor-action {
+  bottom: calc(var(--safe-b) + 2 * clamp(52px,15vmin,72px) + 23px);
+  width:clamp(116px,31vmin,160px);
+  min-height:44px;
+}

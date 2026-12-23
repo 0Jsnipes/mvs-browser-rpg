@@ -1,4 +1,5 @@
 import { Box3, Group, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import { characterAssetRegistry, type CharacterAssetDefinition } from './characterRegistry'
 
 export function getModelRoot(scene: Object3D, nodeName: string): Object3D | null {
   // GLTFLoader gives repeated names such as cadet's arm_R a numeric suffix.
@@ -33,8 +34,9 @@ function bindChest(model: Object3D, kind: string) {
   }
 }
 
-export function bindRig(model: Object3D, kind: string) {
+export function bindRig(model: Object3D, kind: string, ownsPose = () => false) {
   return {
+    ownsPose,
     leftArm: getModelRoot(model, 'arm_L'),
     rightArm: getModelRoot(model, 'arm_R'),
     leftLeg: getModelRoot(model, 'leg_L'),
@@ -45,16 +47,28 @@ export function bindRig(model: Object3D, kind: string) {
 
 export type CharacterRig = ReturnType<typeof bindRig>
 
-export function orientDalki(model: Object3D) {
-  // This import faces +Z. Its tail spans almost half the bounds behind the
-  // feet, so center the stance on the collider before reversing the import.
-  const bounds = new Box3().setFromObject(model)
-  const size = bounds.getSize(new Vector3())
-  const center = bounds.getCenter(new Vector3())
-  model.position.set(-center.x, -bounds.min.y, -center.z - 0.18 * size.z)
+// The wrapper owns normalization. Preserve authored transforms and keep
+// the facing correction independent of animated root-bone channels.
+export function alignCharacter(model: Object3D, definition: CharacterAssetDefinition) {
   const aligned = new Group()
-  aligned.add(model)
-  aligned.rotation.y = Math.PI
-  aligned.scale.setScalar(2.3 / Math.max(size.y, 0.001))
+  const pivot = new Group()
+  pivot.add(model)
+  aligned.add(pivot)
+  aligned.rotation.y = definition.facingOffsetRadians
+  let scale = definition.scale
+  if (definition.normalizationHeight) {
+    const bounds = new Box3().setFromObject(model)
+    if (!bounds.isEmpty()) {
+      const size = bounds.getSize(new Vector3())
+      const center = bounds.getCenter(new Vector3())
+      pivot.position.set(-center.x, -bounds.min.y, -center.z - (definition.stanceOffsetZ ?? 0) * size.z)
+      scale *= definition.normalizationHeight / Math.max(size.y, 0.001)
+    }
+  }
+  aligned.scale.setScalar(scale)
   return aligned
+}
+
+export function orientDalki(model: Object3D) {
+  return alignCharacter(model, characterAssetRegistry.dalki)
 }

@@ -41,6 +41,7 @@ function anchor(container: HTMLElement, cls: string) {
   return el
 }
 const screenspace = new T.Vector3()
+const viewport = new T.Vector2()
 function place(element: HTMLElement, pos: T.Vector3, camera: T.Camera, y: number, clamp = false) {
   const v = screenspace.copy(pos)
   v.y += y
@@ -56,14 +57,15 @@ function place(element: HTMLElement, pos: T.Vector3, camera: T.Camera, y: number
       v.x = v.x >= 0 ? -1 : 1
       v.y = -0.4
     }
-    v.x = T.MathUtils.clamp(v.x, -0.82, 0.82)
+    const limit = Math.min(0.82, 1 - 102 / viewport.x)
+    v.x = T.MathUtils.clamp(v.x, -limit, limit)
     v.y = T.MathUtils.clamp(v.y, -0.58, 0.66)
   }
   element.style.transform =
     'translate(' +
-    (((v.x + 1) * innerWidth) / 2).toFixed(1) +
+    (((v.x + 1) * viewport.x) / 2).toFixed(1) +
     'px,' +
-    (((1 - v.y) * innerHeight) / 2).toFixed(1) +
+    (((1 - v.y) * viewport.y) / 2).toFixed(1) +
     'px) translate(-50%,-50%)'
 }
 function warning() {
@@ -282,6 +284,9 @@ export class View {
   }
   draw(dt: number, cinema = false) {
     const { game: g, camera: c } = this
+    this.renderer.getSize(viewport)
+    const aspect = viewport.x / viewport.y
+    const portrait = T.MathUtils.clamp((1.15 - aspect) * 1.6, 0, 1)
     this.time += dt
     const p = g.player
     if (g.locked && g.locked.hp) {
@@ -306,13 +311,13 @@ export class View {
       : this.yaw
     c.position
       .set(
-        cinema ? 0 : Math.min(0.78, (innerWidth / innerHeight) * 0.85),
+        cinema ? 0 : Math.min(0.78, aspect * 0.85),
         cinema ? 1.54 : 2.52 + p.pos.y * 0.42,
-        cinema ? 2.6 : 5.3,
+        cinema ? 2.6 : 5.3 + portrait * 0.38,
       )
       .applyAxisAngle(XZ, angle)
     // Keep the listener inside the wide frame and isolate the speaker in portrait.
-    if (cinema && innerWidth / innerHeight > 1.16) {
+    if (cinema && aspect > 1.16) {
       c.position.x += frameOther ? 0.36 : -0.36
     }
     c.position.x += focus.pos.x
@@ -320,8 +325,8 @@ export class View {
     this.shake *= Math.exp(-16 * dt)
     c.position.x += (Math.random() - 0.5) * this.shake
     c.rotation.set(cinema ? -0.093 : -this.pitch, angle, 0, 'YXZ')
-    c.aspect = innerWidth / innerHeight
-    c.fov = cinema ? 40 : 53 + Math.min(4, this.shake * 45)
+    c.aspect = aspect
+    c.fov = cinema ? 40 : 53 + 14 * portrait + Math.min(4, this.shake * 45)
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
     this.map.update(this.time, p.pos)
@@ -368,8 +373,7 @@ export class View {
       root.position.copy(u.pos)
       root.rotation.y = cinema && u === p ? 0.34 : u.yaw
       root.scale.setScalar(u.scale)
-      root.visible =
-        cinema && innerWidth / innerHeight <= 1.16 ? u === focus : u === p || u.hp !== 0 || u.phase < 1
+      root.visible = cinema && aspect <= 1.16 ? u === focus : u === p || u.hp !== 0 || u.phase < 1
       if (u !== p && !u.hp) root.position.y -= u.phase ** 3 * 1.8
       if (u.kind === 'wraith') root.position.y += 0.13 + 0.07 * Math.sin(this.time * 3)
       actor.pose(

@@ -1,42 +1,24 @@
-import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
-import { useRef, type RefObject } from 'react'
-import type { Group } from 'three'
+import type { RefObject } from 'react'
 import { academyInstructor } from '../../content/characters/instructor'
-import { heading, turnTo } from '../core/controls'
-import { CharacterModel, type CharacterModelId } from './CharacterModel'
+import { characterAssetRegistry } from './characterRegistry'
+import { StoryActor } from './StoryActor'
 
-type PlayerRef = RefObject<RapierRigidBody | null>
-
-interface ObserverProps {
-  playerRef: PlayerRef
-  position: [number, number, number]
-  character: CharacterModelId
-}
-
-export function Observer({ playerRef, position, character }: ObserverProps) {
-  const pivot = useRef<Group>(null)
-  const [x, , z] = position
-  useFrame((_, delta) => {
-    const player = playerRef.current?.translation()
-    if (player && pivot.current) {
-      const rotation = pivot.current.rotation
-      rotation.y = turnTo(rotation.y, player.x - x, player.z - z, delta, 10)
-    }
-  })
-  return <group ref={pivot} position={position} rotation={[0, heading(-x, 2.2 - z), 0]}>
-    <CharacterModel character={character} />
-  </group>
-}
-
-export function Instructor({ playerRef }: { playerRef: PlayerRef }) {
+export function Instructor({ playerRef }: { playerRef: RefObject<RapierRigidBody | null> }) {
   const [x, , z] = academyInstructor.position
+  const collider = characterAssetRegistry.instructor.collider
   return (
     <>
       <RigidBody type="fixed" colliders={false} position={academyInstructor.position}>
-        <CapsuleCollider args={[0.56, 0.3]} />
+        <CapsuleCollider args={[collider.halfHeight, collider.radius]} />
       </RigidBody>
-      <Observer playerRef={playerRef} position={[x, 0, z]} character="instructor" />
+      <StoryActor
+        character="instructor"
+        playerBodyRef={playerRef}
+        position={[x, 0, z]}
+        isInteractionTarget
+        interactionRange={academyInstructor.interactionRange}
+      />
     </>
   )
 }

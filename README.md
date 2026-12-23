@@ -20,6 +20,15 @@ Run `npm run build` to produce both modes for web hosting. Run `npm run standalo
 | Escape, Tab | Pause, spend ability points |
 | Touch | Drag the left stick, swipe the view, tap the action controls |
 
+## Play on a phone
+
+Open the hosted game in a WebGL 2 browser. Both orientations work. Landscape leaves more room to see enemies while using both thumbs. From the browser menu, **Add to Home Screen** creates a shortcut. An internet connection is required to load the game. Saves stay in the current browser and device.
+
+- **Blood Eclipse** starts in Performance mode on touch devices. Drag the left stick to move, swipe the scene to look around, and tap **Strike** or **Heavy** with the other thumb. Use **Lock** to track a target. Tap **AP** to equip abilities. The pause menu includes graphics settings.
+- **Academy story** uses the same stick and swipe controls. Tap the prompt near an objective to interact. Open **System** to switch between story and the training arena, reset the sparring target in combat, or return to the title.
+
+For local testing, put your computer and phone on the same trusted Wi-Fi network. Run `npm run dev -- --host` and open the **Network** URL Vite prints on the phone. For a production check, run `npm run build` and then `npm run preview -- --host`. Verify both orientations, switching modes, moving while attacking, and resuming after switching apps.
+
 ## Implementation plan and scope
 
 1. Design the two adult hunters and the armored king in orthographic front, profile and rear views. Build textured, articulated meshes with local forward set to negative Z. Reuse the armor rig for two enemy variants.
@@ -45,7 +54,7 @@ The character concepts, turnaround art, title, confrontation and ending images w
 
 ## Academy story
 
-Choose **Academy story** on the title screen, then click **To Begin Story** to lock the pointer. Press `Escape` to release it. Press `Tab` to open and close the Vampire System; Escape also closes an open panel. Press `~` or select **Dev Arena** to enter the combat sandbox.
+Choose **Academy story** on the title screen. On desktop, click to start the story and capture the mouse. Press `Escape` to release it. Press `Tab` to open or close the Vampire System. Press `~` to enter the combat sandbox.
 
 ## Controls
 

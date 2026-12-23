@@ -28,6 +28,20 @@ export function poseFighter(
   now: number,
   delta: number,
 ) {
+  const chest = rig?.chest
+  if (chest) {
+    chest.material.color.copy(hit ? flashColor : chest.color)
+    chest.material.emissive.copy(hit ? flashEmission : chest.emissive)
+    chest.material.emissiveIntensity = hit ? 0.85 : chest.intensity
+  }
+  if (rig?.ownsPose()) {
+    // Let the animation mixer own the entire pose. Keep gameplay yaw
+    // and the material hit flash independent of the current clip.
+    visual.rotation.x = visual.rotation.z = 0
+    visual.position.y = opponent ? -0.76 : -0.85
+    visual.scale.setScalar(1)
+    return
+  }
   const active = phase === 'active'
   const heavy = attack?.startsWith('heavy') ?? false
   const down = phase === 'dead'
@@ -62,12 +76,6 @@ export function poseFighter(
   swing(rig.rightArm, attacking ? (left ? 0.43 : reach) : guard + stride * 0.56, blend)
   swing(rig.leftLeg, airborne ? 0.64 : stride, blend)
   swing(rig.rightLeg, airborne ? -0.33 : -stride, blend)
-  const chest = rig.chest
-  if (chest) {
-    chest.material.color.copy(hit ? flashColor : chest.color)
-    chest.material.emissive.copy(hit ? flashEmission : chest.emissive)
-    chest.material.emissiveIntensity = hit ? 0.85 : chest.intensity
-  }
 }
 
 export function animateImpact(effect: Group | null, remainingMs: number, yaw: number) {

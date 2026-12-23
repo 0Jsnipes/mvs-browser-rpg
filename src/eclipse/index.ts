@@ -1,4 +1,5 @@
 import './style.css'
+import { bindPointers } from './pointers'
 import * as T from 'three'
 import { Battle, type Command } from './battle'
 import {
@@ -30,15 +31,18 @@ shell.innerHTML = `<main id="stage"><div id="labels"></div>
 <div><strong id="name"></strong><span id="hp"></span></div>
 <div class="meter"><i id="health"></i></div><div class="meter blue"><i id="focus"></i></div>
 <div class="meter xp"><i id="xp"></i></div><small id="points"></small></div></div>
-<div class="mission"><button data-do="pause" aria-label="Pause"><i></i><i></i></button><span id="area"></span><b id="task"></b></div>
-<div id="chain"></div><div id="notice"></div>
+<div class="mission"><button data-do="traits" aria-label="Abilities and relics" class="ap">AP</button><button data-do="pause" aria-label="Pause"><i></i><i></i></button><span id="area"></span><b id="task"></b></div>
+<div id="chain"></div><div id="notice" role="status"></div>
 <div class="bottom"><div id="moves"></div><div id="powers"></div></div>
 <button id="action" data-key="use"></button>
-<div class="touch"><div id="stick"><i></i></div>
-<div class="pad"><button data-key="jump">Jump</button><button data-key="lock">Lock</button><button data-key="dodge">Dodge</button><button data-key="heavy">Heavy</button><button data-key="strike">Strike</button></div></div>
+<div class="touch"><div id="stick" role="group" aria-label="Drag to move"><i></i></div>
+<div class="pad" role="group" aria-label="Combat controls"><button data-key="jump">Jump</button><button id="lock" data-key="lock" aria-pressed="false">Lock</button><button data-key="dodge">Dodge</button><button data-key="heavy">Heavy</button><button data-key="strike">Strike</button></div></div>
 </section></main><div id="overlay"></div><span id="warning"></span>`
 const el = (id: string) => document.getElementById(id)!
 const overlay = el('overlay')
+const coarse = matchMedia('(any-pointer: coarse)')
+let touchMode = coarse.matches || navigator.maxTouchPoints > 0
+document.documentElement.classList.toggle('touch-screen', touchMode)
 let renderer: T.WebGLRenderer | undefined
 let view: View | undefined
 let game: Battle | undefined
@@ -48,10 +52,25 @@ let difficulty: Difficulty = 'standard'
 let page = 'title',
   line = 0,
   menuBefore = 'title',
-  quality = true
+  quality = !touchMode
 const standalone = location.protocol === 'file:'
 const keys = new Set<string>()
-const touch = new T.Vector2()
+function activateTouch() {
+  if (touchMode) return
+  touchMode = true
+  document.documentElement.classList.add('touch-screen')
+}
+coarse.addEventListener('change', (e) => {
+  if (e.matches) activateTouch()
+})
+const pointers = bindPointers(el('stage'), el('stick'), {
+  playing: () => page === 'battle',
+  command: input,
+  menu: doAction,
+  rotate,
+  activateTouch,
+})
+const touch = pointers.axis
 let last = performance.now()
 let toast = ''
 const button = (id: string, label: string, active = false) =>
@@ -61,7 +80,8 @@ const title = (text: string, small: string) => `<div class="kicker">${small}</di
 function read() {
   try {
     checkpoint = decode(localStorage.getItem(slot))
-    quality = localStorage.getItem('eclipse.detail') !== 'low'
+    const detail = localStorage.getItem('eclipse.detail')
+    if (detail) quality = detail === 'high'
   } catch {
     el('warning').textContent = 'Storage unavailable • progress lasts for this session'
   }
@@ -76,10 +96,14 @@ function save(s: Save) {
 }
 function clearInput() {
   keys.clear()
-  touch.set(0, 0)
-  el('stick').firstElementChild!.removeAttribute('style')
+  pointers.reset()
+  if (game) {
+    game.buffered = null
+    game.bufferTime = 0
+  }
 }
 function screen(next: string, markup = '', cls = 'panel') {
+  const offset = next === page ? overlay.scrollTop : 0
   page = next
   clearInput()
   if (page !== 'battle' && document.pointerLockElement) document.exitPointerLock()
@@ -88,7 +112,7 @@ function screen(next: string, markup = '', cls = 'panel') {
   overlay.hidden = next === 'battle'
   overlay.className = next + ' ' + cls
   overlay.innerHTML = markup
-  if (overlay.scrollTop) overlay.scrollTop = 0
+  overlay.scrollTop = offset
   last = performance.now()
 }
 function closeView() {
@@ -128,7 +152,7 @@ function startOptions() {
     `<article>${title('Choose your hunter', 'New game')}
   <div class="choices">${button('hunter', 'Caius', hero === 'hunter')}${button('duelist', 'Vesper', hero === 'duelist')}</div>
   ${paragraph(hero === 'hunter' ? 'Heavy blows and stronger finishers.' : 'Faster strikes and footwork.')}
-  <p>Swap hunters during combat with Q. Both share health and experience.</p>
+  <p>${touchMode ? 'Tap Switch' : 'Press Q'} to swap hunters. Both share health and experience.</p>
   <div class="kicker">Difficulty</div><div class="choices">${Object.keys(difficulties)
     .map((k) => button(k, k, k === difficulty))
     .join('')}</div>
@@ -141,27 +165,38 @@ function settings() {
   screen(
     'settings',
     `<article>${title('Settings', 'Blood Eclipse')}
-  <div class="rows">${button('mute', 'Sound & music <b>' + (silent() ? 'Off' : 'On') + '</b>')}${button('detail', 'Graphics <b>' + (quality ? 'High' : 'Performance') + '</b>')}${button('fullscreen', 'Toggle fullscreen')}</div>
-  <p>Performance mode lowers rendering resolution and turns off dynamic shadows.</p>
+  <div class="rows">${button('mute', 'Sound & music <b>' + (silent() ? 'Off' : 'On') + '</b>')}${button('detail', 'Graphics <b>' + (quality ? 'High' : 'Performance') + '</b>')}${document.fullscreenEnabled ? button('fullscreen', 'Toggle fullscreen') : ''}</div>
+  <p>${touchMode ? 'Performance targets 30 FPS without shadows. High targets 60 FPS with shadows.' : 'Performance mode lowers rendering resolution and turns off dynamic shadows.'}</p>
   ${button('back', 'Return', true)}</article>`,
   )
 }
 function help() {
-  const rows = [
-    ['WASD / Arrows', 'Move relative to camera'],
-    ['Mouse drag / C', 'Orbit / capture mouse'],
-    ['Left click / J', 'Light strike • chain three'],
-    ['Right click / K', 'Heavy strike • finish combos'],
-    ['Space / Shift', 'Jump / dodge the red circles'],
-    ['F / Q', 'Lock nearest enemy / swap hunter'],
-    ['1 / 2 / 3', 'Blood Nova / Mend / Eclipse'],
-    ['E', 'Open a chest or enter a gate'],
-    ['Tab / Esc', 'Abilities and pause menu'],
-  ]
+  const rows = touchMode
+    ? [
+        ['Left stick', 'Move relative to the camera'],
+        ['Swipe / tap scene', 'Turn camera / light strike'],
+        ['Strike / Heavy', 'Chain three hits. Finish with Heavy.'],
+        ['Jump / Dodge', 'Leap or evade as red circles fill'],
+        ['Lock / Switch', 'Track a foe / swap hunter'],
+        ['Nova / Mend / Eclipse', 'Cast spells with focus'],
+        ['Claim / Enter', 'Tap the prompt at a chest or gate'],
+        ['AP / Pause', 'Equip abilities / pause the game'],
+      ]
+    : [
+        ['WASD / Arrows', 'Move relative to camera'],
+        ['Mouse drag / C', 'Orbit / capture mouse'],
+        ['Left click / J', 'Light strike • chain three'],
+        ['Right click / K', 'Heavy strike • finish combos'],
+        ['Space / Shift', 'Jump / dodge the red circles'],
+        ['F / Q', 'Lock nearest enemy / swap hunter'],
+        ['1 / 2 / 3', 'Blood Nova / Mend / Eclipse'],
+        ['E', 'Open a chest or enter a gate'],
+        ['Tab / Esc', 'Abilities and pause menu'],
+      ]
   screen(
     'help',
     `<article>${title('Field guide', 'Controls')}<dl>${rows.map(([key, value]) => '<dt>' + key + '</dt><dd>' + value + '</dd>').join('')}</dl>
-  <p>On touchscreens, use the left pad to move. Swipe the scene to turn. Tap a skill to cast. Dodging just before impact restores focus.</p>
+  <p>${touchMode ? 'Hold the stick while tapping attacks with your other thumb.' : 'Hold a direction to steer your dodge.'} Dodging just before impact restores focus.</p>
   ${button('back', 'Return', true)}</article>`,
   )
 }
@@ -211,16 +246,23 @@ function abilities() {
 }
 function resize() {
   if (!renderer) return
-  renderer.setPixelRatio(quality ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 0.85))
+  const { clientWidth: w, clientHeight: h } = el('stage')
+  if (!w || !h) return
+  const budget = quality ? 1_500_000 : 620_000
+  const maxDpr = touchMode
+    ? Math.min(quality ? 1.75 : 1.15, Math.sqrt(budget / (w * h)))
+    : quality
+      ? 1.5
+      : 0.85
   renderer.shadowMap.enabled = quality
-  renderer.setSize(innerWidth, innerHeight, false)
+  renderer.setDrawingBufferSize(w, h, Math.min(devicePixelRatio, maxDpr))
   if (view && !['battle', 'intro'].includes(page)) view.draw(0)
 }
 function enter(s: Save, skip = false) {
   closeView()
   try {
     if (!renderer) {
-      renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+      renderer = new T.WebGLRenderer({ antialias: !touchMode, powerPreference: 'high-performance' })
       renderer.shadowMap.type = T.PCFShadowMap
       el('stage').prepend(renderer.domElement)
       cameraControls(renderer.domElement)
@@ -405,6 +447,7 @@ function doAction(id: string) {
     case 'pause':
       pause()
       break
+    case 'traits':
     case 'abilities':
       abilities()
       break
@@ -457,6 +500,9 @@ function input(command: Command) {
 }
 document.addEventListener('click', (event) => {
   const node = (event.target as HTMLElement).closest('button')
+  // Touch and mouse gameplay already fired on the owning pointer. Retain
+  // keyboard and assistive-technology clicks, whose detail is zero.
+  if (node?.closest('#hud') && event.detail !== 0) return
   if (node?.dataset.do) doAction(node.dataset.do)
   else if (node?.dataset.key) input(node.dataset.key as Command)
 })
@@ -504,20 +550,34 @@ window.addEventListener('keydown', (e) => {
   }
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
-window.addEventListener('blur', () => {
+function interrupt() {
   clearInput()
   if (page === 'battle') pause()
+}
+window.addEventListener('blur', interrupt)
+window.addEventListener('pagehide', interrupt)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) interrupt()
+  else last = performance.now()
 })
-window.addEventListener('resize', resize)
+let pendingResize = 0
+function layoutChanged() {
+  clearInput()
+  if (pendingResize) return
+  pendingResize = requestAnimationFrame(() => {
+    pendingResize = 0
+    resize()
+  })
+}
+window.addEventListener('resize', layoutChanged)
+window.screen.orientation?.addEventListener('change', layoutChanged)
+new ResizeObserver(layoutChanged).observe(el('stage'))
 function rotate(x: number, y: number) {
   if (!view || page !== 'battle') return
   view.yaw -= x * 0.005
   view.pitch = T.MathUtils.clamp(view.pitch + y * 0.003, -0.025, 0.34)
 }
 function cameraControls(canvas: HTMLCanvasElement) {
-  let start: T.Vector2 | null = null,
-    dragged = false
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   let justLocked = false
   document.addEventListener('pointerlockchange', () => {
     justLocked = document.pointerLockElement === canvas
@@ -530,55 +590,6 @@ function cameraControls(canvas: HTMLCanvasElement) {
     }
     rotate(e.movementX, e.movementY)
   })
-  canvas.addEventListener('pointerdown', (e) => {
-    if (page !== 'battle') return
-    if (e.button === 2) {
-      input('heavy')
-      return
-    }
-    if (document.pointerLockElement === canvas) {
-      input('strike')
-      return
-    }
-    start = new T.Vector2(e.clientX, e.clientY)
-    dragged = false
-    canvas.setPointerCapture(e.pointerId)
-  })
-  canvas.addEventListener('pointermove', (e) => {
-    if (!start || !canvas.hasPointerCapture(e.pointerId)) return
-    const dx = e.clientX - start.x,
-      dy = e.clientY - start.y
-    if (dragged || Math.hypot(dx, dy) > 4) {
-      dragged = true
-      rotate(dx, dy)
-      start.set(e.clientX, e.clientY)
-    }
-  })
-  canvas.addEventListener('pointerup', (e) => {
-    if (start && !dragged && e.button === 0) input('strike')
-    start = null
-  })
-  canvas.addEventListener('pointercancel', () => (start = null))
-}
-const stick = el('stick')
-function joystick(e: PointerEvent) {
-  const r = stick.getBoundingClientRect()
-  touch.set((e.clientX - r.x - r.width / 2) / 40, (e.clientY - r.y - r.height / 2) / 40).clampLength(0, 1)
-  stick.firstElementChild!.setAttribute(
-    'style',
-    'transform:translate(' + touch.x * 34 + 'px,' + touch.y * 34 + 'px)',
-  )
-}
-stick.onpointerdown = (e) => {
-  stick.setPointerCapture(e.pointerId)
-  joystick(e)
-}
-stick.onpointermove = (e) => {
-  if (stick.hasPointerCapture(e.pointerId)) joystick(e)
-}
-stick.onlostpointercapture = () => {
-  touch.set(0, 0)
-  stick.firstElementChild!.removeAttribute('style')
 }
 function text(id: string, value: string) {
   if (el(id).textContent !== value) el(id).textContent = value
@@ -611,12 +622,19 @@ function hud(g: Battle) {
   bar('xp', s.level === 30 ? 1 : (g.save.xp - s.floor) / (s.next - s.floor))
   text(
     'points',
-    g.focus +
-      ' FP   •   ' +
-      (s.level === 30 ? 'Max level' : s.next - g.save.xp + ' XP to next') +
-      '   •   ' +
-      (s.ap - s.used) +
-      ' AP free',
+    touchMode
+      ? g.focus +
+          ' FP · ' +
+          (s.level === 30 ? 'MAX' : s.next - g.save.xp + ' XP') +
+          ' · ' +
+          (s.ap - s.used) +
+          ' AP'
+      : g.focus +
+          ' FP   •   ' +
+          (s.level === 30 ? 'Max level' : s.next - g.save.xp + ' XP to next') +
+          '   •   ' +
+          (s.ap - s.used) +
+          ' AP free',
   )
   text('area', '0' + (g.save.stage + 1) + '    /    ' + g.chapter.place)
   text(
@@ -628,7 +646,10 @@ function hud(g: Battle) {
       : 'Wave ' + (g.wave + 1) + ' / ' + g.chapter.waves.length + '   ·   Defeat all foes',
   )
   text('notice', g.noticeTime > 0 ? g.message : '')
-  text('action', g.prompt ? 'E   •   ' + g.prompt : '')
+  text('action', g.prompt ? (touchMode ? '' : 'E   •   ') + g.prompt : '')
+  const lock = el('lock')
+  const pressed = String(!!g.locked?.hp)
+  if (lock.getAttribute('aria-pressed') !== pressed) lock.setAttribute('aria-pressed', pressed)
   text('chain', g.chain >= 2 ? g.chain + ' hits' : '')
   for (const [, id, , level, cost] of spells) {
     text(
@@ -650,6 +671,10 @@ function hud(g: Battle) {
   }
 }
 function frame(now: number) {
+  requestAnimationFrame(frame)
+  if (document.hidden || (page !== 'battle' && page !== 'intro')) return
+  const step = touchMode ? 1000 / (quality ? 60 : 30) : 0
+  if (now - last < step - 0.8) return
   const dt = Math.min(0.1, Math.max(0, (now - last) * 0.001))
   last = now
   if (page === 'battle' && game && view) {
@@ -662,7 +687,11 @@ function frame(now: number) {
         'defeat',
         '<article>' +
           title('Fallen', game.chapter.place) +
-          paragraph('Try a dodge as the red ring fills. Press Q to swap and avoid a hit.') +
+          paragraph(
+            'Try a dodge as the red ring fills. ' +
+              (touchMode ? 'Tap Switch' : 'Press Q') +
+              ' to swap and avoid a hit.',
+          ) +
           button('retry', 'Retry chapter', true) +
           ' ' +
           button('title', 'Title') +
@@ -670,7 +699,6 @@ function frame(now: number) {
       )
     } else if (game.finished) atGate()
   } else if (page === 'intro' && view) view.draw(dt, true)
-  requestAnimationFrame(frame)
 }
 read()
 main()

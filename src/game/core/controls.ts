@@ -1,3 +1,5 @@
+import { forwardFromYaw, shortestYawDelta, yawForDirection } from '../characters/orientation'
+
 export interface MovementKeys {
   forward: boolean
   backward: boolean
@@ -12,16 +14,15 @@ export interface HorizontalDirection {
 
 // Visuals, movement, melee arcs and camera share a single local -Z forward.
 export function forwardAt(yaw: number): HorizontalDirection {
-  return { x: -Math.sin(yaw), z: -Math.cos(yaw) }
+  return forwardFromYaw(yaw)
 }
 
 export function heading(x: number, z: number, fallback = 0): number {
-  return Math.hypot(x, z) > 0.001 ? Math.atan2(-x, -z) : fallback
+  return yawForDirection({ x, z }, fallback)
 }
 
 export function angleTo(yaw: number, x: number, z: number): number {
-  const diff = heading(x, z, yaw) - yaw
-  return Math.atan2(Math.sin(diff), Math.cos(diff))
+  return shortestYawDelta(yaw, heading(x, z, yaw))
 }
 
 export function turnTo(yaw: number, x: number, z: number, delta: number, rate: number): number {

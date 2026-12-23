@@ -11,6 +11,12 @@
   font-display: swap;
 }
 :root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
   --gold: #f5d496;
   --edge: #efcb8559;
   --paper: #fff5df;
@@ -80,7 +86,8 @@ button.chosen {
   color: #ffedc5;
   background: linear-gradient(112deg, #951735, #4c0e2b);
 }
-button:is(:hover, :focus-visible) {
+button:focus-visible,
+:root:not(.touch-screen) button:hover {
   outline: none;
   background: #ffdfaa;
   color: #271527;
@@ -101,6 +108,7 @@ button small {
   justify-content: center;
   padding: 3vh 4vw;
   overflow-y: auto;
+  overscroll-behavior: contain;
   animation: reveal 0.32s ease-out;
 }
 @keyframes reveal {
@@ -129,6 +137,7 @@ button small {
 .titlecontent {
   width: max-content;
   margin: auto 0;
+  max-width: 100%;
   z-index: 2;
 }
 .wordmark {
@@ -235,16 +244,19 @@ nav button:before {
   border: 1px solid #ffdaa6b5;
 }
 nav button:first-child,
-nav button:is(:hover, :focus-visible) {
+:root:not(.touch-screen) nav button:hover,
+nav button:focus-visible {
   background: linear-gradient(90deg, #9a1339e8, #a61c42a8 70%, transparent);
   color: #fff2cd;
 }
 nav button:first-child:before,
-nav button:is(:hover, :focus-visible):before {
+:root:not(.touch-screen) nav button:hover:before,
+nav button:focus-visible:before {
   background: #fff2b0;
   box-shadow: 0 0 0.55em #ffc574;
 }
-nav button:is(:hover, :focus-visible) {
+:root:not(.touch-screen) nav button:hover,
+nav button:focus-visible {
   transform: translateX(0.3em);
 }
 .edition {
@@ -295,6 +307,8 @@ nav button:is(:hover, :focus-visible) {
   background-image: linear-gradient(#13031247, #150a1e70), url('./art/dawn.webp');
 }
 article {
+  min-width: 0;
+  max-width: 100%;
   width: min(95vw, 31rem);
   padding: clamp(20px, 3.2vw, 58px);
   border-block: 1px solid var(--gold);
@@ -577,7 +591,7 @@ kbd {
   border-top: 2px solid var(--gold);
   min-width: 5em;
 }
-#powers button:hover {
+:root:not(.touch-screen) #powers button:hover {
   border-color: #fff5ba;
   color: #fff5ba;
 }
@@ -695,73 +709,6 @@ kbd {
     bottom: 3vh;
   }
 }
-@media (pointer: coarse), (max-width: 630px) {
-  .touch {
-    display: block;
-  }
-  #stick,
-  .pad {
-    pointer-events: auto;
-    position: absolute;
-    bottom: 5%;
-    touch-action: none;
-  }
-  #stick {
-    left: 5%;
-    width: 104px;
-    height: 104px;
-    border: 1px solid var(--edge);
-    border-radius: 50%;
-    background: #10102155;
-    display: grid;
-    place-items: center;
-  }
-  #stick i {
-    width: 39%;
-    height: 39%;
-    border-radius: 50%;
-    background: #fff5da85;
-  }
-  .pad {
-    right: 3%;
-    width: 156px;
-    display: flex;
-    flex-wrap: wrap-reverse;
-    justify-content: end;
-    gap: 4px;
-  }
-  .pad button {
-    width: 48px;
-    height: 48px;
-    font-size: 12px;
-    letter-spacing: 0.02em;
-    padding: 0;
-    border-radius: 50%;
-    background: #1a152ac9;
-  }
-  .pad button:last-child {
-    background: #941e40df;
-    width: 57px;
-    height: 57px;
-  }
-  #moves,
-  #powers kbd {
-    display: none;
-  }
-  .bottom {
-    justify-content: center;
-    bottom: 3%;
-  }
-  #powers button {
-    min-width: 0;
-    font-size: 12px;
-    padding: 0.52em;
-  }
-  #action {
-    bottom: 26%;
-    padding: 0.5em 2em;
-  }
-}
 @media (max-width: 640px) {
   #overlay.art {
     background-image:
@@ -789,26 +736,6 @@ kbd {
   nav button {
     font-size: 17px;
   }
-  .player,
-  .mission {
-    font-size: 12px;
-  }
-  .player {
-    top: 3%;
-  }
-  .mission {
-    top: 13%;
-    right: 4%;
-  }
-  .vitals {
-    width: 138px;
-  }
-  .mission button {
-    font-size: 12px;
-  }
-  .vitals small {
-    font-size: 10px;
-  }
   .heading {
     max-width: 85vw;
   }
@@ -825,26 +752,6 @@ kbd {
   .skillgrid b {
     float: none;
     display: block;
-  }
-  #notice {
-    top: 20%;
-    font-size: 0.76em;
-    white-space: normal;
-    width: 90%;
-  }
-  .bottom {
-    bottom: 1.8%;
-  }
-  #stick,
-  .pad {
-    bottom: 12%;
-  }
-  #action {
-    bottom: 32%;
-  }
-  #powers button {
-    font-size: 13px;
-    padding: 0.6em 0.84em;
   }
 }
 @media (max-height: 580px) {
@@ -911,16 +818,464 @@ kbd {
     margin-top: 0.18em;
   }
 }
-@media (max-height: 460px) and (max-width: 740px) {
-  #powers {
-    display: grid;
-    grid-template-columns: repeat(2, auto);
+/* The canvas, projected labels and controls share the visible browser height. */
+#root {
+  height: 100dvh;
+}
+.mission .ap {
+  display: none;
+}
+.touch-screen #overlay {
+  padding: calc(var(--safe-t) + 12px) calc(var(--safe-r) + 14px) calc(var(--safe-b) + 12px)
+    calc(var(--safe-l) + 14px);
+}
+.touch-screen #overlay.art {
+  padding-inline-start: max(6vw, calc(var(--safe-l) + 14px));
+}
+.touch-screen #overlay button {
+  min-height: 44px;
+}
+.touch-screen #overlay button:active {
+  background: #852345;
+  color: white;
+}
+.touch-screen #overlay nav button small {
+  white-space: nowrap;
+}
+.touch-screen .edition {
+  bottom: calc(var(--safe-b) + 16px);
+}
+.touch-screen #overlay.intro,
+.touch-screen #overlay.ending {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.touch-screen .dialogue {
+  position: relative;
+  inset: auto;
+  align-self: center;
+  margin-top: auto;
+  transform: none;
+  width: min(100%, 52rem);
+}
+.touch-screen .heading {
+  max-width: 100%;
+}
+.touch-screen .heading h2 {
+  margin-bottom: 0;
+}
+.touch-screen #overlay .skillgrid button {
+  font-size: clamp(14px, 2.4vw, 17px);
+  overflow-wrap: anywhere;
+}
+.touch-screen .dialogue button {
+  padding: 0.4em 1em;
+}
+.touch-screen #hud {
+  --pad: clamp(45px, min(8vw, 14dvh), 64px);
+  --joy: clamp(90px, min(19vw, 29dvh), 132px);
+  --gap: clamp(5px, 1vw, 10px);
+  --top: calc(var(--safe-t) + clamp(9px, 2.5dvh, 24px));
+  --left: calc(var(--safe-l) + clamp(10px, 2.4vw, 30px));
+  --right: calc(var(--safe-r) + clamp(10px, 2.4vw, 30px));
+  -webkit-touch-callout: none;
+  display: grid;
+  grid-template-columns: var(--joy) minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto auto;
+  gap: var(--gap);
+  align-items: end;
+  padding: var(--top) var(--right) calc(var(--safe-b) + clamp(10px, 3dvh, 28px)) var(--left);
+  font-size: clamp(13px, 1.8vw, 17px);
+}
+.touch-screen .touch {
+  display: contents;
+}
+.touch-screen #hud button {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: none;
+  font-weight: 600;
+  -webkit-touch-callout: none;
+}
+.touch-screen .player {
+  top: var(--top);
+  left: var(--left);
+  gap: 0.68em;
+}
+.touch-screen .vitals {
+  width: clamp(143px, 24vw, 228px);
+}
+.touch-screen .vitals small {
+  font-size: max(11px, 0.71em);
+  letter-spacing: 0.025em;
+}
+.touch-screen .meter {
+  padding: 1px;
+}
+.touch-screen .meter.xp {
+  padding: 0;
+}
+.touch-screen .mission {
+  top: var(--top);
+  right: var(--right);
+  padding-right: 108px;
+}
+.touch-screen .mission button {
+  top: 0;
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+.touch-screen .mission .ap {
+  display: block;
+  right: 52px;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+}
+.touch-screen #notice {
+  top: calc(var(--top) + max(66px, 5.6em));
+  font-size: clamp(12px, 1.65vw, 16px);
+  max-width: 90%;
+  padding: 0.42em 1.3em;
+  white-space: normal;
+}
+.touch-screen #chain {
+  font-size: 1.45em;
+  right: var(--right);
+  top: calc(var(--top) + 5.55em);
+}
+.touch-screen #moves,
+.touch-screen #powers kbd {
+  display: none;
+}
+.touch-screen .pad,
+.touch-screen #stick,
+.touch-screen .bottom,
+.touch-screen #action {
+  position: static;
+  grid-row: 3;
+  transform: none;
+}
+.touch-screen #stick {
+  pointer-events: auto;
+  touch-action: none;
+  width: var(--joy);
+  height: var(--joy);
+  grid-column: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid #fbe1ae9c;
+  border-radius: 50%;
+  background: radial-gradient(circle, #16152e22, #100e2b77);
+  box-shadow: inset 0 0 0 5px #16112b40;
+}
+.touch-screen #stick i {
+  width: 39%;
+  height: 39%;
+  border-radius: 50%;
+  border: 1px solid #ffe2adbd;
+  background: #fff6e177;
+  box-shadow: 0 2px 8px #12082594;
+  pointer-events: none;
+}
+.touch-screen #stick.pressed i {
+  background: #ffdda2cd;
+}
+.touch-screen .pad {
+  grid-column: 3;
+  display: grid;
+  grid-template-columns: repeat(3, var(--pad));
+  grid-auto-rows: var(--pad);
+  gap: var(--gap);
+}
+.touch-screen .pad button {
+  border-radius: 50%;
+  padding: 0;
+  letter-spacing: 0.03em;
+  font-size: clamp(12px, 1.68vw, 16px);
+  background: linear-gradient(160deg, #39304bd6, #131027ef);
+  box-shadow:
+    0 2px 6px #0a051d55,
+    inset 0 0 0 2px #1613297d;
+}
+.touch-screen .pad [data-key='lock'] {
+  grid-area: 1/1;
+}
+.touch-screen .pad [data-key='lock'][aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.touch-screen .pad [data-key='heavy'] {
+  grid-area: 1/2;
+}
+.touch-screen .pad [data-key='jump'] {
+  grid-area: 1/3;
+}
+.touch-screen .pad [data-key='dodge'] {
+  grid-area: 2/2;
+  border-color: #92dcff;
+}
+.touch-screen .pad [data-key='strike'] {
+  grid-area: 2/3;
+  border-color: #ffc399;
+  color: #fff7ec;
+  background: linear-gradient(155deg, #d42b4f, #7e1434);
+}
+.touch-screen .bottom,
+.touch-screen #action {
+  grid-column: 2;
+  justify-self: center;
+}
+.touch-screen .bottom {
+  width: 100%;
+  justify-content: center;
+}
+.touch-screen #powers {
+  width: min(100%, 310px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.touch-screen #hud #powers button {
+  padding: 0.35em 0;
+  letter-spacing: 0.045em;
+  font-size: clamp(12px, 1.5vw, 15px);
+  color: #ffefcb;
+}
+.touch-screen #hud #powers button.dim {
+  color: #d1c9df;
+}
+.touch-screen #powers small {
+  font-size: max(11px, 0.83em);
+  opacity: 0.92;
+}
+.touch-screen #hud button.pressed,
+.touch-screen #hud #powers button.pressed {
+  background: #ffdda2;
+  color: #24101f;
+  box-shadow: 0 0 0.7em #ff515380;
+}
+.touch-screen #action {
+  grid-row: 3;
+  align-self: start;
+  padding: 0.45em 1.3em;
+  border: 1px solid var(--gold);
+  background: linear-gradient(110deg, #490b24, #1c142b);
+  color: #ffe7ab;
+  font-size: 14px;
+}
+.touch-screen #warning {
+  top: var(--safe-t);
+}
+
+@media (max-width: 528px), (orientation: portrait) and (max-width: 700px) {
+  .touch-screen #overlay.art {
+    padding: calc(var(--safe-t) + 16px) 12px calc(var(--safe-b) + 54px);
+    align-items: end;
+    justify-content: center;
   }
-  #powers small {
+  .touch-screen #hud {
+    --pad: clamp(44px, 14vw, 60px);
+    --joy: clamp(88px, 27vw, 126px);
+    grid-template-columns: var(--joy) 1fr auto;
+    grid-template-rows: 1fr auto auto auto;
+  }
+  .touch-screen .bottom {
+    grid-area: 4/1/5/-1;
+    margin-top: 4px;
+  }
+  .touch-screen .pad {
+    grid-row: 3;
+  }
+  .touch-screen #action {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .touch-screen .mission {
+    left: var(--left);
+    text-align: left;
+    padding: 0;
+  }
+  .touch-screen .mission span {
+    margin-top: 66px;
+    font-size: 0.94em;
+  }
+  .touch-screen .mission b {
+    display: block;
+    font-size: 13px;
+  }
+  .touch-screen #notice {
+    top: calc(var(--top) + 106px);
+    width: max-content;
+    max-width: 96%;
+    font-size: 12px;
+  }
+  .touch-screen #chain {
+    top: calc(var(--top) + 60px);
+  }
+  .touch-screen .crest {
+    width: 38px;
+    height: 38px;
+    font-size: 12px;
+  }
+  .touch-screen .vitals {
+    width: clamp(127px, 40vw, 176px);
+  }
+  .touch-screen #powers {
+    width: min(100%, 334px);
+    gap: 6px;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  .touch-screen #overlay {
+    padding-block: calc(var(--safe-t) + 6px) calc(var(--safe-b) + 6px);
+  }
+  .touch-screen #overlay.art {
+    align-items: center;
+    justify-content: flex-start;
+    background-position: center;
+    background-image: linear-gradient(90deg, #09071488, transparent 68%), url('./art/title.webp');
+  }
+  .touch-screen .titlecontent {
+    margin: auto 0;
+  }
+  .touch-screen .wordmark {
+    font-size: min(8.8vw, 12dvh);
+  }
+  .touch-screen nav {
+    margin-top: 14px;
+    gap: 0;
+    width: 100%;
+  }
+  .touch-screen nav button small {
     display: inline;
     margin-left: 0.4em;
   }
-  #powers button {
-    padding: 0.35em 0.65em;
+  .touch-screen #overlay article {
+    padding: 10px 16px;
+    width: min(100%, 42rem);
+  }
+  .touch-screen article h2 {
+    margin: 0.15em 0 0.2em;
+    font-size: 22px;
+  }
+  .touch-screen article p,
+  .touch-screen .dialogue p {
+    margin: 0.38em 0;
+    line-height: 1.25;
+  }
+  .touch-screen .rows,
+  .touch-screen .choices,
+  .touch-screen .actions {
+    margin-block: 0.28em;
+  }
+  .touch-screen .pause .rows {
+    grid-template-columns: 1fr 1fr;
+  }
+  .touch-screen .pause .rows button {
+    text-align: center;
+  }
+  .touch-screen .heading h2 {
+    font-size: 19px;
+  }
+  .touch-screen .dialogue {
+    padding: 0.56em 1em;
+    width: min(100%, 39rem);
+  }
+  .touch-screen .dialogue footer {
+    gap: 0.35em;
+  }
+  .touch-screen .dialogue footer button {
+    padding: 0.25em 1em;
+  }
+  .touch-screen .skillgrid {
+    gap: 5px;
+  }
+  .touch-screen .skillgrid button {
+    padding: 0.5em;
+  }
+}
+@media (max-height: 410px) and (orientation: landscape) {
+  .touch-screen #hud {
+    --pad: 45px;
+    --gap: 5px;
+    --joy: 90px;
+  }
+  .touch-screen .crest {
+    width: 38px;
+    height: 38px;
+    font-size: 12px;
+  }
+  .touch-screen .vitals {
+    width: 143px;
+  }
+  .touch-screen #hud #powers button {
+    padding-block: 2px;
+  }
+  .touch-screen .mission span {
+    font-size: 12px;
+  }
+  .touch-screen #overlay.art nav {
+    grid-template-columns: 1fr 1fr;
+    width: min(57vw, 365px);
+  }
+  .touch-screen .wordmark {
+    margin: auto;
+    font-size: min(8.8vw, 13dvh);
+  }
+  .touch-screen #overlay.art nav button {
+    letter-spacing: 0.04em;
+    padding-right: 0.15em;
+    font-size: 14px;
+  }
+  .touch-screen nav button small {
+    display: block;
+    margin-left: 0;
+  }
+}
+@media (min-width: 529px) and (max-width: 640px) and (orientation: landscape) {
+  .touch-screen #hud {
+    --pad: 44px;
+    --gap: 4px;
+    --joy: 76px;
+  }
+  .touch-screen #powers {
+    gap: 2px;
+  }
+  .touch-screen .mission span {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .touch-screen .mission b {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .touch-screen .vitals {
+    width: 128px;
+  }
+}
+@media (max-width: 528px) and (orientation: landscape) {
+  .touch-screen .mission span {
+    display: none;
+  }
+  .touch-screen .mission b {
+    margin-top: 63px;
+  }
+  .touch-screen #notice {
+    top: calc(var(--top) + 90px);
+  }
+  .touch-screen #hud {
+    --pad: 44px;
+    --gap: 4px;
+    --joy: 78px;
+  }
+  .touch-screen #action {
+    grid-row: 3;
+    grid-column: 2;
+    align-self: center;
+    padding-inline: 0.7em;
+    font-size: 12px;
+    white-space: normal;
   }
 }

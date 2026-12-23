@@ -1,8 +1,8 @@
-import { DoubleSide } from 'three'
-import { storyInteractions } from '../../content/story/interactions'
+import { DoubleSide, type Group } from 'three'
 import type { RefObject } from 'react'
 import type { RapierRigidBody } from '@react-three/rapier'
-import { Observer } from '../characters/Instructor'
+import { storyInteractions } from '../../content/story/interactions'
+import { StoryActor } from '../characters/StoryActor'
 
 function Floor({ color = '#c6c4b8' }: { color?: string }) {
   return <mesh receiveShadow position={[0, -0.22, 0]}><boxGeometry args={[20, 0.44, 16]} /><meshStandardMaterial color={color} roughness={0.92} side={DoubleSide} /></mesh>
@@ -181,39 +181,50 @@ function DalkiFront() {
   </group>
 }
 
-interface StoryEnvironmentProps {
-  locationId: string
-  activeTargetId: string | null
-  playerRef: RefObject<RapierRigidBody | null>
+const bystanders: Record<string, [number, number, number][]> = {
+  'school-corridor': [[-0.6, 0, -0.8], [0.8, 0, -1.05]],
+  academy: [[-8, 0, -3], [8, 0, -4]],
 }
 
-export function StoryEnvironment({ locationId, activeTargetId, playerRef }: StoryEnvironmentProps) {
+export function StoryEnvironment({ locationId, activeTargetId, playerBodyRef, obstacleRef }: {
+  obstacleRef: RefObject<Group | null>
+  locationId: string
+  activeTargetId: string | null
+  playerBodyRef: RefObject<RapierRigidBody | null>
+}) {
   const activeTarget = storyInteractions.find((interaction) => interaction.locationId === locationId && interaction.id === activeTargetId)
   const visibleCharacters = storyInteractions.filter((interaction) => interaction.locationId === locationId && interaction.characterId)
   return <>
-    {locationId === 'school-corridor' && <SchoolCorridor />}
-    {locationId === 'apartment' && <ApartmentRoom />}
-    {locationId === 'apartment-exterior' && <ApartmentExterior />}
-    {locationId === 'bus' && <BusInterior />}
-    {locationId === 'academy' && <AcademyArrival />}
-    {locationId === 'academy-testing' && <AcademyTestingHall />}
-    {locationId === 'academy-training-ground' && <AcademyTrainingGround />}
-    {locationId === 'caladi-desert' && <CaladiDesert />}
-    {locationId === 'frontier-outpost' && <FrontierOutpost />}
-    {locationId === 'vampire-hall' && <VampireHall />}
-    {locationId === 'war-room' && <WarRoom />}
-    {locationId === 'dalki-front' && <DalkiFront />}
-    {locationId === 'school-corridor' && <>
-      <Observer playerRef={playerRef} position={[-0.6, 0, -0.8]} character="cadet" />
-      <Observer playerRef={playerRef} position={[0.8, 0, -1.05]} character="cadet" />
-    </>}
-    {locationId === 'academy' && <>
-      <Observer playerRef={playerRef} position={[-8, 0, -3]} character="cadet" />
-      <Observer playerRef={playerRef} position={[8, 0, -4]} character="cadet" />
-    </>}
-    {visibleCharacters.map((interaction) =>
-      <Observer key={interaction.id} playerRef={playerRef} position={interaction.position} character={interaction.characterId!} />
-    )}
+    <group ref={obstacleRef}>
+      {locationId === 'school-corridor' && <SchoolCorridor />}
+      {locationId === 'apartment' && <ApartmentRoom />}
+      {locationId === 'apartment-exterior' && <ApartmentExterior />}
+      {locationId === 'bus' && <BusInterior />}
+      {locationId === 'academy' && <AcademyArrival />}
+      {locationId === 'academy-testing' && <AcademyTestingHall />}
+      {locationId === 'academy-training-ground' && <AcademyTrainingGround />}
+      {locationId === 'caladi-desert' && <CaladiDesert />}
+      {locationId === 'frontier-outpost' && <FrontierOutpost />}
+      {locationId === 'vampire-hall' && <VampireHall />}
+      {locationId === 'war-room' && <WarRoom />}
+      {locationId === 'dalki-front' && <DalkiFront />}
+    </group>
+    {bystanders[locationId]?.map((position, index) => <StoryActor
+      key={locationId + index}
+      character="cadet"
+      position={position}
+      isInteractionTarget={false}
+      interactionRange={0}
+      playerBodyRef={playerBodyRef}
+    />)}
+    {visibleCharacters.map((interaction) => <StoryActor
+      key={interaction.id}
+      character={interaction.characterId!}
+      position={interaction.position}
+      isInteractionTarget={activeTargetId === interaction.id}
+      interactionRange={interaction.radius}
+      playerBodyRef={playerBodyRef}
+    />)}
     {activeTarget && <mesh position={[activeTarget.position[0], 0.018, activeTarget.position[2]]} rotation={[-Math.PI / 2, 0, 0]}>
       <ringGeometry args={[activeTarget.radius * 0.72, activeTarget.radius * 0.82, 32]} />
       <meshBasicMaterial color={activeTarget.kind === 'zone' ? '#d7c994' : '#a5d8cc'} transparent opacity={0.74} />

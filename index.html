@@ -4,12 +4,24 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/mvs-180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MVS" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#0c0c18" />
     <meta name="description" content="Two hunters fight to bring back the dawn in a 3D anime action RPG." />
     <title>MVS | Blood Eclipse</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" style="position:fixed;inset:0;display:grid;align-content:center;justify-items:center;background:#0c0c18;color:#fff5df;font:16px system-ui;text-align:center">
+        <img src="/favicon.svg" width="56" height="56" alt="" />
+        <p role="status">Loading MVS…</p>
+        <noscript>Turn on JavaScript to play.</noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

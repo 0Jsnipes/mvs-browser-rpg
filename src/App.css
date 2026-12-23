@@ -22,3 +22,300 @@
   background: #b9bbb1;
   font-size: 14px;
 }
+
+.game-shell {
+  --safe-t: max(10px, env(safe-area-inset-top, 0px));
+  --safe-r: max(12px, env(safe-area-inset-right, 0px));
+  --safe-b: max(12px, env(safe-area-inset-bottom, 0px));
+  --safe-l: max(12px, env(safe-area-inset-left, 0px));
+  --safe-height: calc(100dvh - var(--safe-t) - var(--safe-b));
+  --safe-width: calc(100vw - var(--safe-l) - var(--safe-r));
+}
+.game-canvas, .game-canvas canvas { touch-action: none; }
+.game-shell :is(a,button) {
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.game-shell .academy-actions button,.game-shell .academy-interact { touch-action:none; }
+.game-shell :is(a,button):focus-visible { outline:2px solid #ffdfa1; outline-offset:2px; }
+.game-shell :is(.story-cutscene-backdrop,.system-backdrop,.dialogue-backdrop,.story-entry-overlay,.focus-overlay) {
+  padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  overflow:auto;
+  overscroll-behavior:contain;
+  cursor:default;
+}
+.game-shell :is(.story-entry-card,.focus-card,.story-cutscene,.dialogue-panel,.vampire-system) {
+  max-width:var(--safe-width);
+  max-height:var(--safe-height);
+  min-width:0;
+  pointer-events:auto;
+}
+.game-shell :is(.story-entry-card,.focus-card,.story-cutscene,.dialogue-panel) {
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.game-shell .story-entry-card {
+  margin-left:0;
+  box-shadow:0 22px 80px #120e1470;
+  background:linear-gradient(145deg,#121818f8,#191c1be3);
+}
+.story-entry-card button,.focus-enter,.story-system-open,.system-open {
+  text-transform:uppercase;
+}
+.game-shell :is(.story-entry-card > button,.focus-enter) {
+  display:flex;
+  justify-content:center;
+  padding:12px 22px;
+  min-height:44px;
+  width:100%;
+  border:1px solid #e2cb99;
+  background:#d3bb84;
+  color:#181a1b;
+  font:700 12px/1 'Segoe UI',sans-serif;
+  letter-spacing:.13em;
+}
+.game-shell :is(.story-entry-card > button,.focus-enter):hover { background:#edd397; }
+.academy-navigation {
+  display:flex;
+  gap:6px;
+  justify-content:center;
+  margin:14px 0 0;
+}
+.game-shell .academy-navigation > *,
+.game-shell .academy-title {
+  margin:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:42px;
+  flex:1;
+  padding:6px;
+  border:1px solid #cfb68059;
+  color:#e7d5ad;
+  text-decoration:none;
+  text-transform:uppercase;
+  letter-spacing:.06em;
+  font:600 11px/1.15 'Segoe UI',sans-serif;
+  background:#121718b3;
+  cursor:pointer;
+  pointer-events:auto;
+}
+.game-shell .academy-title { margin-top:12px; min-width:96px; }
+.game-shell .academy-navigation > *:hover { background:#4f43369e; }
+.vampire-system .academy-navigation { margin:0 18px 12px; }
+.game-shell .vampire-system .academy-navigation > * {
+  color:#f2d2ca; border-color:#98585b9c; background:#451e2585;
+}
+.game-shell .focus-overlay { z-index:7; }
+.game-shell .story-entry-overlay { z-index:7; }
+.game-shell .story-entry-card footer,.game-shell .focus-footnote {
+  color:#cecabb; text-align:center; margin-top:12px;
+}
+.game-shell .touch-help,
+.has-touch :is(.desktop-help,.story-interact-hint,.interact-hint,.action-tray,.movement-hints,.developer-panel,.story-footer,.hud-footer,.focus-note),
+.has-touch :is(.system-open,.story-system-open) :is(span,kbd),
+.has-touch .dialogue-panel footer { display:none; }
+.has-touch .touch-help { display:inline; font-size:12px; line-height:1.4; letter-spacing:.02em; }
+.has-touch .story-header, .has-touch .hud-header {
+  padding:var(--safe-t) var(--safe-r) 0 var(--safe-l);
+  height:auto;
+}
+.has-touch :is(.story-system-open,.system-open) {
+  min-height:44px;
+  font-size:11px;
+  color:#f9e7bf;
+  background:#141517d9;
+}
+.has-touch .story-system-open { margin-left:auto; }
+.has-touch .toast,.has-touch .story-toast {
+  bottom:calc(var(--safe-b) + 22px);
+  width:min(370px, calc(var(--safe-width) - 320px));
+  overflow-wrap:anywhere;
+  white-space:normal;
+  padding:8px;
+  letter-spacing:.035em;
+  font-size:11px;
+}
+.has-touch .player-card { bottom:calc(var(--safe-b) + 164px); }
+.has-touch .quest-tracker { top:220px; }
+.has-touch .enemy-card { top:78px; }
+.has-touch .reset-dummy { display:none; }
+.game-shell .vampire-system { overscroll-behavior:contain; }
+.game-shell .system-content { overflow-wrap:anywhere; overscroll-behavior:contain; }
+.game-shell .dialogue-choices button, .game-shell .story-cutscene footer button {
+  min-height:44px;
+  font-size:12px;
+}
+.game-shell .dialogue-panel header button, .game-shell .system-close {
+  min-width:44px; min-height:44px; font-size:20px;
+}
+.game-shell .dialogue-text { font-size:16px; }
+.game-shell .dialogue-panel { margin-bottom:min(6vh,32px); }
+.game-shell .system-tabs button { min-height:42px; }
+.game-shell .system-tabs button:not(.selected) { color:#c4b8b8; }
+.game-shell .quest-entry p, .game-shell .skill-entry p,
+.game-shell .quest-chronology-note, .game-shell .canon-note {
+  color:#c4b2ae;
+  font-size:13px;
+}
+.game-shell .skill-entry div > span, .game-shell .quest-objective,
+.game-shell .system-meter-label, .game-shell .attribute-grid span,
+.game-shell .system-subhead { color:#d3a8a7; font-size:11px; }
+.game-shell .reset-progress { color:#dcaaab; min-height:44px; font-size:10px; }
+
+/* At phone and tablet sizes, put the two combat meters on either side
+   of the system button and leave the lower half clear for both thumbs. */
+@media (max-width:1000px), (max-height:680px), (pointer:coarse) {
+  .game-shell :is(.hud-header,.story-header) {
+    padding:var(--safe-t) var(--safe-r) 0 var(--safe-l);
+    height:auto;
+    border:none;
+    background:none;
+  }
+  .game-shell :is(.hud-header .academy-mark,.instance-tag,.focus-note,.movement-hints,.developer-panel,
+    .story-instance,.story-brand small,.hud-footer,.story-footer,.story-objective small,
+    .player-card-top,.enemy-card .eyebrow,.meter-enemy .meter-meta,.combat-readout,
+    .quest-tracker > div,.quest-tracker h3,.reset-dummy,.dialogue-panel footer,.system-footer) {
+    display:none;
+  }
+  .game-shell .hud-header { justify-content:center; }
+  .game-shell :is(.story-system-open,.system-open) {
+    min-height:44px;
+    padding:6px;
+    width:67px;
+    color:#f4d597;
+    background:#13151ae0;
+    letter-spacing:.06em;
+    font:700 11px 'Segoe UI',sans-serif;
+  }
+  .game-shell :is(.story-system-open,.system-open) :is(span,kbd) { display:none; }
+  .game-shell :is(.enemy-card,.player-card) {
+    top:var(--safe-t);
+    bottom:auto;
+    width:min(260px,calc((var(--safe-width) - 84px) / 2));
+    border-width:1px;
+    padding:7px;
+    min-height:55px;
+    background:#151519db;
+    border-top-color:#cba56e;
+  }
+  .game-shell .player-card { left:var(--safe-l); }
+  .game-shell .enemy-card { right:var(--safe-r); }
+  .game-shell .meter-meta {
+    font:600 9px/1.2 'Segoe UI',sans-serif;
+    letter-spacing:0;
+    margin-bottom:3px;
+    color:#dfd8c9;
+  }
+  .game-shell .meter-meta span:last-child { letter-spacing:0; }
+  .game-shell .player-card .meter { margin:0; }
+  .game-shell .player-card .meter + .meter { margin-top:5px; }
+  .game-shell .meter-track { height:5px; }
+  .game-shell .card-heading {
+    align-items:start;
+    gap:3px;
+    flex-direction:column;
+    margin-bottom:4px;
+  }
+  .game-shell .card-heading h1 {
+    font-size:10px;
+    line-height:1.1;
+    margin:0;
+    letter-spacing:.025em;
+  }
+  .game-shell .enemy-state { font-size:10px; padding:0; border:none; }
+  .game-shell .quest-tracker {
+    left:50%;
+    transform:translateX(-50%);
+    top:calc(var(--safe-t) + 75px);
+    text-align:center;
+    width:min(var(--safe-width),360px);
+    padding:5px 9px;
+    background:#151519ad;
+  }
+  .game-shell .quest-tracker p { color:#e5ded2; font-size:12px; }
+  .game-shell .story-brand {
+    flex:1;
+    color:#f6e1b5;
+    gap:9px;
+    min-width:0;
+  }
+  .game-shell .story-header { background:linear-gradient(#111119b8,transparent); }
+  .game-shell .story-brand > span { flex:0 0 32px; height:32px; background:#141519b8; }
+  .game-shell .story-brand b { font:500 17px/1.1 Georgia,serif; letter-spacing:0; text-shadow:0 1px 4px #141519; }
+  .game-shell .story-objective {
+    top:calc(var(--safe-t) + 52px);
+    width:min(365px,var(--safe-width));
+    left:var(--safe-l);
+    padding:9px 12px;
+    background:linear-gradient(100deg,#151519e6,#15151999);
+  }
+  .game-shell .story-objective-meta { font:600 10px/1.2 'Segoe UI',sans-serif; letter-spacing:.04em; }
+  .game-shell .story-objective p { margin:5px 0 0; font-size:15px; }
+  .game-shell .story-timed-quest {
+    left:var(--safe-l);
+    top:calc(var(--safe-t) + 166px);
+    width:min(365px,var(--safe-width));
+    padding:7px 12px;
+  }
+  .game-shell .story-timed-quest b { display:none; }
+  .game-shell .story-timed-quest p { margin:3px 0; }
+  .game-shell :is(.focus-card,.story-entry-card) { margin:0; padding:22px; }
+  .game-shell .story-entry-card h1 { font-size:25px; }
+  .game-shell .story-entry-card p { font-size:16px; }
+  .game-shell .focus-copy { font-size:14px; color:#cecabb; }
+  .game-shell :is(.story-entry-overlay,.focus-overlay) { background:#0d0f1666; }
+  .game-shell .story-hud:not(.story-hud-locked) > :not(.story-entry-overlay),
+  .game-shell .hud:not(.hud-locked) > :not(.focus-overlay) { display:none; }
+  .game-shell :is(.story-toast,.toast) {
+    width:min(300px,calc(var(--safe-width) - 290px));
+    font-size:11px;
+    text-align:center;
+    bottom:calc(var(--safe-b) + 42px);
+  }
+  .game-shell .vampire-system { width:min(720px,var(--safe-width)); height:min(680px,var(--safe-height)); }
+  .game-shell .system-header { min-height:56px; padding:5px 12px; gap:9px; }
+  .game-shell .system-kicker,.game-shell .system-close kbd { display:none; }
+  .game-shell .system-header h2 { font-size:16px; letter-spacing:.07em; }
+  .game-shell .system-sigil { width:32px; height:37px; }
+  .game-shell .system-tabs { padding:0 5px; gap:0; }
+  .game-shell .system-tabs button { flex:1; padding:4px; font-size:11px; letter-spacing:0; }
+  .game-shell .system-content { padding:12px; }
+  .game-shell .attribute-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+  .game-shell .attribute-grid > div { padding:8px 6px; gap:3px; }
+  .game-shell .attribute-grid span { font-size:10px; }
+  .game-shell .system-meter-label { font-size:10px; letter-spacing:0; }
+  .game-shell .system-subhead small,.game-shell .identity-block small { display:none; }
+  .game-shell .vampire-system .academy-navigation { margin:8px; }
+  .game-shell .story-cutscene { width:min(580px,var(--safe-width)); padding:20px; }
+  .game-shell .story-cutscene p { min-height:0; }
+  .game-shell .dialogue-panel { width:min(560px,var(--safe-width)); margin:0; padding:14px; }
+}
+@media (max-width:600px) {
+  .game-shell :is(.story-toast,.toast) { bottom:calc(var(--safe-b) + 175px); width:78%; }
+  .game-shell .action-tray { display:none; }
+}
+@media (max-height:480px) {
+  .game-shell :is(.quest-tracker,.story-timed-quest,.focus-crest,.story-chapter-mark,.story-brand,.story-objective-meta) {
+    display:none;
+  }
+  .game-shell .story-header { justify-content:flex-end; }
+  .game-shell .story-objective {
+    top:var(--safe-t);
+    width:min(345px,calc(var(--safe-width) - 84px));
+    padding:8px 10px;
+  }
+  .game-shell .story-objective p { margin:0; font-size:14px; }
+  .game-shell .academy-navigation { margin-top:8px; }
+  .game-shell :is(.focus-card,.story-entry-card) { padding:14px 20px; }
+  .game-shell .story-entry-card h1,.game-shell .focus-card h2 { margin:6px 0; font-size:21px; }
+  .game-shell .story-entry-card p,.game-shell .focus-copy { font-size:14px; line-height:1.3; }
+  .game-shell .story-entry-card > button { margin-top:12px; }
+  .game-shell .focus-footnote { padding-top:0; border:none; margin-top:8px; }
+  .game-shell .story-cutscene { padding:14px 18px; }
+  .game-shell .story-cutscene h2 { margin:9px 0; font-size:22px; }
+  .game-shell .story-cutscene p { font-size:15px; line-height:1.4; }
+  .game-shell .cutscene-progress,.game-shell .story-cutscene footer { margin-top:10px; }
+  .game-shell .dialogue-panel { padding:10px 16px; }
+  .game-shell .dialogue-text { margin:6px 0; line-height:1.4; }
+}

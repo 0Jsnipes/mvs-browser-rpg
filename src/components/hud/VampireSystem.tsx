@@ -1,3 +1,4 @@
+import { AcademyNavigation } from './AcademyNavigation'
 import { useState } from 'react'
 import { academyTrainingQuests } from '../../content/quests/academyTraining'
 import { getStoryChapter, storyChapters } from '../../content/story/chapters'
@@ -12,7 +13,7 @@ import './VampireSystem.css'
 
 type SystemSection = 'Status' | 'Quests' | 'Skills' | 'Inventory'
 
-export function VampireSystem({ onClose }: { onClose: () => void }) {
+export function VampireSystem({ onClose, onResetTarget }: { onClose: () => void; onResetTarget?: () => void }) {
   const [section, setSection] = useState<SystemSection>('Status')
   const level = useProgressStore((state) => state.level)
   const xp = useProgressStore((state) => state.xp)
@@ -54,7 +55,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
           <button key={tab} className={section === tab ? 'selected' : ''} type="button" onClick={() => setSection(tab)} aria-pressed={section === tab}>{tab}</button>
         ))}
       </nav>
-      <div className="system-content">
+      <div className="system-content" key={section}>
         {section === 'Status' && (
           <div className="status-view">
             <div className="identity-block"><span className="identity-mark">Q</span><div><small>CHARACTER // INITIATE</small><h3>Quinn</h3><p>{currentMission?.title ?? currentChapter?.title ?? 'Story Mode'}</p></div><b className="system-level">LV <i>{String(level).padStart(2, '0')}</i></b></div>
@@ -64,7 +65,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
               <div className="system-meter"><div className="system-meter-label"><span>EXPERIENCE</span><span>{experienceIntoLevel(xp)} / {XP_PER_LEVEL} · {xp} TOTAL</span></div><div className="system-meter-track"><i style={{ width: xpPercent + '%' }} /></div></div>
             </div>
             <div className="attributes-block"><div className="system-subhead"><span>CHARACTER ATTRIBUTES</span><small>PROTOTYPE VALUES</small></div><div className="attribute-grid">{Object.entries(attributes).map(([key, value]) => <div key={key}><span>{key.toUpperCase()}</span><b>{value}</b></div>)}</div></div>
-            <div className="canon-note">Story mode is a compressed game adaptation through the opening of the Dalki war. Original dialogue and combat bridges are labeled in chapter data; the training yard stays a separate developer arena.</div>
+            <div className="canon-note">Story progress and arena quests save separately.</div>
             {recoveryMessage && <div className="canon-note">{recoveryMessage}</div>}
             <button className="reset-progress" type="button" onClick={() => { if (window.confirm('Start a new game and reset saved progress?')) resetProgress() }}>NEW GAME / RESET PROGRESS</button>
           </div>
@@ -73,6 +74,7 @@ export function VampireSystem({ onClose }: { onClose: () => void }) {
         {section === 'Skills' && <SkillsList />}
         {section === 'Inventory' && <div className="empty-system"><span>◇</span><h3>INVENTORY</h3><p>Equipment and item storage are planned for a later phase.</p></div>}
       </div>
+      <AcademyNavigation onResetTarget={onResetTarget} />
       <footer className="system-footer"><span>LOCAL PROFILE // {saveStatus === 'unavailable' ? 'SAVE UNAVAILABLE' : saveStatus === 'recovered' ? 'SAVE RECOVERED' : saveStatus === 'unsupported' ? 'NEWER SAVE VERSION' : 'AUTOSAVE READY'}</span><span>1–4 SECTIONS · TAB / ESC TO RETURN</span></footer>
     </section>
     </div>

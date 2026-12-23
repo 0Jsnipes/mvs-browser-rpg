@@ -1,3 +1,5 @@
+import { modalTrigger } from './touch'
+import { AcademyNavigation } from './AcademyNavigation'
 import { storyChapters, getStoryChapter } from '../../content/story/chapters'
 import { getActiveStoryMission, getActiveStoryObjective } from '../../game/story/StoryEngine'
 import { useGameStore } from '../../stores/gameStore'
@@ -21,11 +23,11 @@ export function StoryHud({ onActivate, onOpenSystem }: { onActivate: () => void;
     objective.startsTimedObjective ? [objective.startsTimedObjective] : [])))
     .find((definition) => Boolean(story.timedObjectives[definition.id] && !story.timedObjectives[definition.id].completed))
 
-  return <div className={`story-hud ${pointerLocked ? 'story-hud-locked' : ''}`}>
+  return <div inert={!!activeOverlay} className={`story-hud ${pointerLocked ? 'story-hud-locked' : ''}`}>
     <header className="story-header">
       <div className="story-brand"><span>Q</span><div><small>MVS // STORY MODE</small><b>{chapter?.title ?? 'Story Mode'}</b></div></div>
       <div className="story-instance"><i /> CHAPTER {chapterNumber} <em /> {mission?.locationId.replaceAll('-', ' ').toUpperCase() ?? 'CHAPTER COMPLETE'}</div>
-      <button className="story-system-open" data-ui type="button" onClick={onOpenSystem}>VAMPIRE SYSTEM <kbd>TAB</kbd></button>
+      <button className="story-system-open" data-ui type="button" {...modalTrigger(onOpenSystem)}><span>Vampire </span>System <kbd>TAB</kbd></button>
     </header>
 
     {mission && objective && <aside className="story-objective" aria-label="Story objective">
@@ -48,8 +50,9 @@ export function StoryHud({ onActivate, onOpenSystem }: { onActivate: () => void;
       <small>MY VAMPIRE SYSTEM // {chapter?.title.toUpperCase() ?? 'STORY'}</small>
       <h1>{mission?.title ?? 'Chapter complete'}</h1>
       <p>{mission?.summary ?? 'This chapter is complete.'}</p>
-      <button data-ui type="button" onClick={onActivate}><kbd>CLICK</kbd><span>TO BEGIN STORY</span></button>
-      <footer>WASD MOVE · MOUSE LOOK · E INTERACT · TAB SYSTEM</footer>
+      <button data-ui type="button" onClick={onActivate}><span>Begin story</span></button>
+      <footer><span className="desktop-help">WASD MOVE · MOUSE LOOK · E INTERACT · TAB SYSTEM</span><span className="touch-help">Left stick to move · Swipe to look</span></footer>
+      <AcademyNavigation />
     </div></div>}
 
     <footer className="story-footer">

@@ -11,17 +11,19 @@ import { useProgressStore } from '../../stores/progressStore'
 import { TrainingDummy } from '../characters/TrainingDummy'
 import { Instructor } from '../characters/Instructor'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
+import { resolveEnemyAnimationState, resolvePlayerAnimationState } from '../characters/animationState'
+import type { CharacterAnimationState } from '../characters/characterRegistry'
 import { CombatEngine } from '../combat/CombatEngine'
-import { angleTo, cameraRelativeDirection, forwardAt, heading, turnTo } from './controls'
+import { angleTo, forwardAt, heading, turnTo } from './controls'
 import { resetOpponent } from './resetOpponent'
 import { createFollowCamera } from './followCamera'
 import type { CharacterRig } from '../characters/modelScene'
 import { poseFighter, animateImpact } from '../characters/motion'
 import { Impact } from '../characters/Impact'
-import { readCameraOrbit, type GameInputState } from './input'
+import { readCameraOrbit, readMovement, type GameInputState } from './input'
 import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
 import { StoryWorld } from './StoryWorld'
-import { GAMEPLAY_PACING, combatFrame } from './pacing'
+import { approachHorizontalVelocity, GAMEPLAY_PACING, combatFrame } from './pacing'
 import { getStoryChapter } from '../../content/story/chapters'
 import { getActiveStoryMission, getActiveStoryObjective } from '../story/StoryEngine'
 import { StoryEnvironment } from '../world/StoryEnvironment'
@@ -71,6 +73,10 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const enemyBody = useRef<RapierRigidBody | null>(null)
   const playerVisual = useRef<Group | null>(null)
   const enemyVisual = useRef<Group | null>(null)
+  const obstacles = useRef<Group | null>(null)
+  const playerAnimationState = useRef<CharacterAnimationState>('idle')
+  const enemyAnimationState = useRef<CharacterAnimationState>('combatIdle')
+  const wasGrounded = useRef(true)
   const playerRig = useRef<CharacterRig | null>(null)
   const enemyRig = useRef<CharacterRig | null>(null)
   const dodgeGlow = useRef<Mesh | null>(null)
@@ -94,6 +100,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const followCamera = useMemo(() => createFollowCamera(), [])
   const sunTint = useMemo(() => new Color('#ffd9a0'), [])
   const { camera } = useThree()
+  const shadowSize = window.matchMedia('(pointer: coarse)').matches ? 768 : 1536
   const setEnemyIntent = useGameStore((state) => state.setEnemyIntent)
   const simulationPaused = useGameStore((state) => state.activeOverlay !== null)
 
@@ -118,7 +125,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     combatTime.current += delta * 1000
     const now = combatTime.current
 
-    if (now - lastInteractionUpdate.current >= 140) {
+    if (!storyEncounter && now - lastInteractionUpdate.current >= 140) {
       lastInteractionUpdate.current = now
       const distance = Math.hypot(
         academyInstructor.position[0] - playerPosition.x,
@@ -126,9 +133,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       )
       useGameStore.getState().setInstructorInRange(distance <= academyInstructor.interactionRange)
     }
-
     readCameraOrbit(orbit.current, input)
-    const movement = cameraRelativeDirection(input.keys, orbit.current.yaw)
+    const movement = readMovement(input, orbit.current.yaw)
     const baseForward = forwardAt(orbit.current.yaw)
     const currentSnapshot = combat.getSnapshot(now)
 
@@ -149,25 +155,50 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     }
 
     const snapshot = combat.getSnapshot(now)
+    const groundedBeforeJump = playerPosition.y <= 1.04 && player.linvel().y <= 0.25
     if (input.jumpQueued) {
       input.jumpQueued = false
       const velocity = player.linvel()
-      const grounded = playerPosition.y <= 1.04 && velocity.y <= 0.25
-      if (grounded && snapshot.playerActionState !== 'dead') {
+      if (groundedBeforeJump && snapshot.playerActionState !== 'dead') {
         player.setLinvel({ x: velocity.x, y: 6.2, z: velocity.z }, true)
       }
     }
 
     const grounded = playerPosition.y <= 1.04 && player.linvel().y <= 0.25
+    const landing = grounded && !wasGrounded.current
+    wasGrounded.current = grounded
+    playerAnimationState.current = resolvePlayerAnimationState({
+      actionState: snapshot.playerActionState,
+      attackId: snapshot.currentAttackId,
+      dodgeActive: snapshot.dodgeActive,
+      dodgeReady: snapshot.dodgeReady,
+      grounded,
+      landing,
+      verticalVelocity: player.linvel().y,
+      moving: Math.hypot(movement.x, movement.z) > 0.05,
+      combatEngaged: input.pointerLocked,
+    })
     const dodgeDirection = snapshot.dodgeDirection
     const movementDirection = snapshot.dodgeActive ? dodgeDirection : movement
     const movementSpeed = (snapshot.dodgeActive ? GAMEPLAY_PACING.dodgeSpeed : GAMEPLAY_PACING.combatWalkSpeed) * velocityScale
     const playerVelocity = player.linvel()
     const isPlayerAlive = snapshot.playerActionState !== 'dead'
-    player.setLinvel({
+    const targetVelocity = {
       x: isPlayerAlive ? movementDirection.x * movementSpeed : 0,
-      y: playerVelocity.y,
       z: isPlayerAlive ? movementDirection.z * movementSpeed : 0,
+    }
+    const horizontalVelocity = snapshot.dodgeActive
+      ? targetVelocity
+      : approachHorizontalVelocity(
+        { x: playerVelocity.x, z: playerVelocity.z },
+        targetVelocity,
+        GAMEPLAY_PACING.movementAcceleration,
+        delta,
+      )
+    player.setLinvel({
+      x: horizontalVelocity.x,
+      y: playerVelocity.y,
+      z: horizontalVelocity.z,
     }, true)
 
     if (playerVisual.current) {
@@ -230,6 +261,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         setEnemyIntent('idle')
       }
       if (enemyTelegraph.current) enemyTelegraph.current.visible = false
+      enemyAnimationState.current = resolveEnemyAnimationState(afterPlayerHit.enemyActionState, 'idle', true)
       if (enemyVisual.current) {
         poseFighter(enemyVisual.current, enemyRig.current, { phase: 'dead', opponent: true, moving: false }, now, delta)
       }
@@ -245,7 +277,9 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       const brain = enemyBrain.current
       const desiredStopDistance = storyOpponent.meleeRange + 0.45
       if (enemyVisual.current && distance > 0.05) {
-        enemyVisual.current.rotation.y = heading(toPlayerX, toPlayerZ)
+        enemyVisual.current.rotation.y = turnTo(
+          enemyVisual.current.rotation.y, toPlayerX, toPlayerZ, delta, GAMEPLAY_PACING.characterTurnSpeed,
+        )
       }
 
       if (!input.pointerLocked) {
@@ -298,6 +332,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         enemyTelegraph.current.rotation.y += delta * 0.9
         enemyTelegraph.current.scale.setScalar(windingUp ? 1.15 + Math.sin(now * 0.008) * 0.1 : 1)
       }
+      enemyAnimationState.current = resolveEnemyAnimationState(afterPlayerHit.enemyActionState, brain.phase, false)
       if (enemyVisual.current) {
         poseFighter(enemyVisual.current, enemyRig.current, {
           phase: brain.phase,
@@ -311,6 +346,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     if (input.resetEnemyQueued) {
       input.resetEnemyQueued = false
       combat.resetEnemy()
+      enemyAnimationState.current = 'combatIdle'
       enemyBrain.current = { phase: 'idle', phaseEndsAt: 0, nextAttackAt: now + 900 }
       setEnemyIntent('idle')
       enemyDisabled.current = false
@@ -324,6 +360,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     if (input.resetPlayerQueued) {
       input.resetPlayerQueued = false
       combat.resetPlayer()
+      playerAnimationState.current = 'idle'
+      wasGrounded.current = true
       playerHitUntil.current = 0
       orbit.current.yaw = 0
       orbit.current.pitch = 0.27
@@ -334,7 +372,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       lastMessageUntil.current = now + 850
     }
 
-    followCamera(camera, playerPosition, orbit.current.yaw, orbit.current.pitch, storyEncounter ? storyLocationId : 'yard', delta)
+    followCamera(camera, playerPosition, orbit.current.yaw, orbit.current.pitch, storyEncounter ? storyLocationId : 'yard', delta, obstacles.current)
     animateImpact(enemyImpact.current, enemyHitUntil.current - now, orbit.current.yaw)
     animateImpact(playerImpact.current, playerHitUntil.current - now, orbit.current.yaw)
 
@@ -358,8 +396,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         position={[-7, 12, 5]}
         intensity={3.15}
         color={sunTint}
-        shadow-mapSize-width={1536}
-        shadow-mapSize-height={1536}
+        shadow-mapSize-width={shadowSize}
+        shadow-mapSize-height={shadowSize}
         shadow-camera-left={-16}
         shadow-camera-right={16}
         shadow-camera-top={16}
@@ -367,8 +405,8 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
         shadow-bias={-0.0002}
       />
       {storyEncounter
-        ? <StoryEnvironment playerRef={playerBody} locationId={storyLocationId} activeTargetId={null} />
-        : <AcademyYard />}
+        ? <StoryEnvironment obstacleRef={obstacles} playerBodyRef={playerBody} locationId={storyLocationId} activeTargetId={null} />
+        : <group ref={obstacles}><AcademyYard /></group>}
       <Impact effectRef={enemyImpact} color="#ffb85a" />
       <Impact effectRef={playerImpact} color="#f4465b" />
       <Suspense fallback={null}>
@@ -379,6 +417,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
             visualRef={playerVisual}
             rigRef={playerRig}
             dodgeGlowRef={dodgeGlow}
+            animationStateRef={playerAnimationState}
             spawnPosition={[0, 0.98, playerSpawnZ]}
           />
           <TrainingDummy
@@ -386,6 +425,7 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
             visualRef={enemyVisual}
             telegraphRef={enemyTelegraph}
             rigRef={enemyRig}
+            animationStateRef={enemyAnimationState}
             modelId={storyOpponent.modelId}
           />
           {!storyEncounter && <Instructor playerRef={playerBody} />}
