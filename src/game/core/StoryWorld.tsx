@@ -1,7 +1,7 @@
 import { CuboidCollider, Physics, RigidBody, type RapierRigidBody } from '@react-three/rapier'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useMemo, useRef, type RefObject } from 'react'
-import { Color, Vector3, type Group, type Mesh, type Object3D } from 'three'
+import { Color, Raycaster, Vector3, type Group, type Mesh, type Object3D } from 'three'
 import { getStoryChapter, storyChapters } from '../../content/story/chapters'
 import { storyInteractions } from '../../content/story/interactions'
 import { useGameStore } from '../../stores/gameStore'
@@ -9,9 +9,10 @@ import { useProgressStore } from '../../stores/progressStore'
 import { PlayerCharacter } from '../characters/PlayerCharacter'
 import { shortestYawDelta, yawForDirection } from '../characters/orientation'
 import type { CharacterAnimationState } from '../characters/characterRegistry'
+import { resolveCameraPosition } from './cameraCollision'
 import { getActiveStoryMission, getActiveStoryObjective, getStoryTimedObjectives } from '../story/StoryEngine'
 import { cameraRelativeDirection } from './controls'
-import { GAMEPLAY_PACING } from './pacing'
+import { approachHorizontalVelocity, GAMEPLAY_PACING } from './pacing'
 import type { GameInputState } from './input'
 import { StoryEnvironment } from '../world/StoryEnvironment'
 import type { StoryObjectiveDefinition } from '../story/types'
@@ -49,8 +50,10 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
   const cameraPitch = useRef(0.25)
   const cameraPosition = useMemo(() => new Vector3(), [])
   const cameraTarget = useMemo(() => new Vector3(), [])
+  const cameraDirection = useMemo(() => new Vector3(), [])
+  const cameraRaycaster = useMemo(() => new Raycaster(), [])
   const sunlight = useMemo(() => new Color('#f2dcae'), [])
-  const { camera } = useThree()
+  const { camera, scene } = useThree()
   const story = useProgressStore((state) => state.story)
   const chapter = getStoryChapter(story.chapterId)
   const activeMission = chapter ? getActiveStoryMission(chapter, story) : null
@@ -88,10 +91,16 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
     const movement = input.pointerLocked ? cameraRelativeDirection(input.keys, cameraYaw.current) : { x: 0, z: 0 }
     playerAnimationState.current = Math.hypot(movement.x, movement.z) > 0.05 ? 'walk' : 'idle'
     const velocity = player.linvel()
+    const horizontalVelocity = approachHorizontalVelocity(
+      { x: velocity.x, z: velocity.z },
+      { x: movement.x * GAMEPLAY_PACING.storyWalkSpeed, z: movement.z * GAMEPLAY_PACING.storyWalkSpeed },
+      GAMEPLAY_PACING.movementAcceleration,
+      delta,
+    )
     player.setLinvel({
-      x: movement.x * GAMEPLAY_PACING.storyWalkSpeed,
+      x: horizontalVelocity.x,
       y: velocity.y,
-      z: movement.z * GAMEPLAY_PACING.storyWalkSpeed,
+      z: horizontalVelocity.z,
     }, true)
     if (playerVisual.current && Math.hypot(movement.x, movement.z) > 0.05) {
       const currentYaw = playerVisual.current.rotation.y
@@ -152,7 +161,21 @@ export function StoryWorld({ inputRef }: StoryWorldProps) {
       playerPosition.y + 1.2 + Math.sin(pitch) * distance,
       playerPosition.z + Math.cos(cameraYaw.current) * Math.cos(pitch) * distance,
     )
-    camera.position.lerp(cameraPosition, 1 - Math.exp(-GAMEPLAY_PACING.cameraFollowSpeed * delta))
+    resolveCameraPosition(
+      cameraTarget,
+      cameraPosition,
+      cameraRaycaster,
+      scene.children,
+      playerVisual.current ? [playerVisual.current] : [],
+      0.32,
+      0.48,
+      cameraDirection,
+    )
+    const cameraBlend = 1 - Math.exp(-GAMEPLAY_PACING.cameraFollowSpeed * delta)
+    const cameraDistanceFromPlayer = cameraTarget.distanceTo(camera.position)
+    const wantedCameraDistance = cameraTarget.distanceTo(cameraPosition)
+    const followBlend = wantedCameraDistance < cameraDistanceFromPlayer ? Math.min(1, cameraBlend * 2) : cameraBlend
+    camera.position.lerp(cameraPosition, followBlend)
     camera.lookAt(cameraTarget)
   })
 

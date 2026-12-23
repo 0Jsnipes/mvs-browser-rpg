@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { Canvas } from '@react-three/fiber'
+import { PCFShadowMap } from 'three'
 import { GameHud } from './components/hud/GameHud'
 import { DialoguePanel, VampireSystem } from './components/hud/VampireSystem'
 import { StoryCutscenePanel } from './components/hud/StoryCutscenePanel'
@@ -249,7 +250,7 @@ function App() {
     >
       <Canvas
         className="game-canvas"
-        shadows
+        shadows={{ type: PCFShadowMap }}
         dpr={[1, 1.5]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         camera={{ position: [0, 5, 10], fov: 48, near: 0.1, far: 80 }}

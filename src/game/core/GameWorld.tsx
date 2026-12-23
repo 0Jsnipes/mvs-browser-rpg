@@ -1,7 +1,7 @@
 import { CuboidCollider, Physics, RigidBody } from '@react-three/rapier'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useMemo, useRef, type RefObject } from 'react'
-import { Color, Vector3, type Group, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
+import { Color, Raycaster, Vector3, type Group, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
 import type { RapierRigidBody } from '@react-three/rapier'
 import { trainingDummy } from '../../content/characters/trainingDummy'
 import { academyInstructor } from '../../content/characters/instructor'
@@ -14,12 +14,13 @@ import { PlayerCharacter } from '../characters/PlayerCharacter'
 import { forwardFromYaw, NEUTRAL_CHARACTER_BODY_ROTATION, shortestYawDelta, yawForDirection, yawTowardPosition } from '../characters/orientation'
 import { resolveEnemyAnimationState, resolvePlayerAnimationState } from '../characters/animationState'
 import type { CharacterAnimationState } from '../characters/characterRegistry'
+import { resolveCameraPosition } from './cameraCollision'
 import { CombatEngine } from '../combat/CombatEngine'
 import { cameraRelativeDirection } from './controls'
 import type { GameInputState } from './input'
 import { AcademyYard, AcademyYardColliders } from '../world/AcademyYard'
 import { StoryWorld } from './StoryWorld'
-import { GAMEPLAY_PACING } from './pacing'
+import { approachHorizontalVelocity, GAMEPLAY_PACING } from './pacing'
 import { getStoryChapter } from '../../content/story/chapters'
 import { getActiveStoryMission, getActiveStoryObjective } from '../story/StoryEngine'
 import { StoryEnvironment } from '../world/StoryEnvironment'
@@ -104,8 +105,10 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
   const totalPausedMs = useRef(0)
   const cameraPosition = useMemo(() => new Vector3(), [])
   const cameraTarget = useMemo(() => new Vector3(), [])
+  const cameraDirection = useMemo(() => new Vector3(), [])
+  const cameraRaycaster = useMemo(() => new Raycaster(), [])
   const sunTint = useMemo(() => new Color('#ffd9a0'), [])
-  const { camera } = useThree()
+  const { camera, scene } = useThree()
   const setEnemyIntent = useGameStore((state) => state.setEnemyIntent)
   const simulationPaused = useGameStore((state) => state.activeOverlay !== null)
 
@@ -204,10 +207,22 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
     const movementSpeed = snapshot.dodgeActive ? GAMEPLAY_PACING.dodgeSpeed : GAMEPLAY_PACING.combatWalkSpeed
     const playerVelocity = player.linvel()
     const isPlayerAlive = snapshot.playerActionState !== 'dead'
-    player.setLinvel({
+    const targetVelocity = {
       x: isPlayerAlive ? movementDirection.x * movementSpeed : 0,
-      y: playerVelocity.y,
       z: isPlayerAlive ? movementDirection.z * movementSpeed : 0,
+    }
+    const horizontalVelocity = snapshot.dodgeActive
+      ? targetVelocity
+      : approachHorizontalVelocity(
+        { x: playerVelocity.x, z: playerVelocity.z },
+        targetVelocity,
+        GAMEPLAY_PACING.movementAcceleration,
+        delta,
+      )
+    player.setLinvel({
+      x: horizontalVelocity.x,
+      y: playerVelocity.y,
+      z: horizontalVelocity.z,
     }, true)
 
     if (playerVisual.current) {
@@ -420,7 +435,21 @@ function DeveloperArenaWorld({ inputRef, storyEncounter, storyLocationId, storyO
       playerPosition.y + 1.2 + Math.sin(pitch) * cameraDistance,
       playerPosition.z + Math.cos(cameraYaw.current) * Math.cos(pitch) * cameraDistance,
     )
-    camera.position.lerp(cameraPosition, 1 - Math.exp(-GAMEPLAY_PACING.cameraFollowSpeed * delta))
+    resolveCameraPosition(
+      cameraTarget,
+      cameraPosition,
+      cameraRaycaster,
+      scene.children,
+      playerVisual.current ? [playerVisual.current] : [],
+      0.32,
+      0.48,
+      cameraDirection,
+    )
+    const cameraBlend = 1 - Math.exp(-GAMEPLAY_PACING.cameraFollowSpeed * delta)
+    const cameraDistanceFromPlayer = cameraTarget.distanceTo(camera.position)
+    const wantedCameraDistance = cameraTarget.distanceTo(cameraPosition)
+    const followBlend = wantedCameraDistance < cameraDistanceFromPlayer ? Math.min(1, cameraBlend * 2) : cameraBlend
+    camera.position.lerp(cameraPosition, followBlend)
     camera.lookAt(cameraTarget)
 
     if (now >= lastMessageUntil.current && useGameStore.getState().statusMessage) {
